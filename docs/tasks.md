@@ -138,6 +138,42 @@ round-trip the literal value.
 Code: [CSV escaping and row, unescaped number](../src/gear_tracker/inventory_csv.py),
 [unit number input](../client/src/ui/ItemPage.tsx).
 
+## A deactivated Admin's links for others still work
+
+Deactivation ends only the links for that account. The Admin's standing join links stay live, and so do invite and reset
+links they made for other people. They could use one to make a new account or take over another.
+
+**Considered:** revoke their join links on deactivation. Invite and reset links record no issuer, so ending those needs
+a new column.
+
+Code: [Join, deactivation](../src/gear_tracker/accounts.py), [links table](../migrations/0005_accounts.sql).
+
+## A revoked join link can still make an account
+
+`join` checks the link, then waits to hash the password, and does not check it again. A link revoked in between still
+makes the account.
+
+**Considered:** hash first, then check the link and create the account, password and session in one transaction.
+
+Code: [`join`](../src/gear_tracker/accounts.py).
+
+## A refused email change keeps the new name
+
+Saving a new name with an email another account uses reports an error, but the name change is already logged and syncs.
+
+**Considered:** make both changes in one transaction.
+
+Code: [`edit_user`](../src/gear_tracker/accounts.py).
+
+## A busy database counts a right password as wrong
+
+Sign-in counts each attempt before checking it. If opening the session then fails on a busy database, the count stays.
+On the fifth try the account stays locked.
+
+**Considered:** take the attempt back when `_succeed` fails for any reason but a refusal.
+
+Code: [`sign_in` and `_succeed`](../src/gear_tracker/accounts.py).
+
 ## Signing in as someone else retires pending records
 
 The server can revoke a session while it still has unsent work. Sync clears the invalid token and retains the
