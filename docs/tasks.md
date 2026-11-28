@@ -138,17 +138,6 @@ round-trip the literal value.
 Code: [CSV escaping and row, unescaped number](../src/gear_tracker/inventory_csv.py),
 [unit number input](../client/src/ui/ItemPage.tsx).
 
-## Password recovery leaves old credentials usable
-
-Sign-in reads and verifies a hash before session creation. If a reset replaces the hash and revokes existing sessions
-during that interval, the earlier sign-in can still issue a new session. Separately, redemption spends only the
-presented reset link. Other unused links for the account remain valid after the password changes.
-
-**Considered:** finalize sign-in under a transaction that confirms the credential version, and invalidate outstanding
-password-setting links when recovery succeeds.
-
-Code: [Sign-in verification, reset transaction, reset issuance](../src/gear_tracker/accounts.py).
-
 ## Signing in as someone else retires pending records
 
 The server can revoke a session while it still has unsent work. Sync clears the invalid token and retains the

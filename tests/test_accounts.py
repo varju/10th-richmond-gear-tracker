@@ -7,7 +7,7 @@ import time
 import pydantic
 import pytest
 
-from gear_tracker import accounts, views
+from gear_tracker import accounts, passwords, views
 from gear_tracker.accounts import Client, Invite, Redeem, SignIn
 from gear_tracker.db import BUSY_TIMEOUT_MS, connect
 from gear_tracker.derived import snapshot
@@ -194,6 +194,15 @@ def test_a_device_cannot_call_itself_the_server(db, admin):
         )
 
 
+def test_a_refused_device_is_not_counted_as_a_wrong_password(db, admin):
+    body = SignIn(email="alex@example.org", password="correct horse", device_id=SERVER_DEVICE)
+    for _ in range(accounts.LOCK_AFTER):
+        with pytest.raises(BadRequest):
+            accounts.sign_in(db, body, now=T0)
+
+    assert db.execute("SELECT count(*) FROM sign_in_locks").fetchone()[0] == 0
+
+
 def test_sign_out_ends_that_session_only(db, admin):
     a = accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="a"), now=T0)
     b = accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="b"), now=T0)
@@ -215,6 +224,48 @@ def test_a_password_reset_revokes_old_sessions(db, admin):
     reauthed = accounts.authenticate(db, new.token)
     assert reauthed is not None and reauthed.device_id == "phone-c"
     accounts.sign_in(db, SignIn(email="bea@example.org", password="a new password", device_id="d"), now=T0)
+
+
+def test_a_new_password_spends_the_other_reset_links(db, admin):
+    user_id, token = invite(db, admin)
+    join(db, token)
+    first = accounts.reset_link(db, admin, user_id, now=T0)
+    second = accounts.reset_link(db, admin, user_id, now=T0)
+
+    join(db, first, password="a new password")
+
+    with pytest.raises(ResetUsed):
+        join(db, second, password="another password")
+
+
+def test_a_reset_spends_an_unused_invite(db, admin):
+    user_id, token = invite(db, admin)
+    join(db, accounts.reset_link(db, admin, user_id, now=T0))
+
+    with pytest.raises(InviteUsed):
+        join(db, token, password="another password")
+
+
+def test_a_reset_during_the_password_check_stops_that_sign_in(db, db_path, admin, monkeypatch):
+    user_id, token = invite(db, admin)
+    join(db, token)
+    reset = accounts.reset_link(db, admin, user_id, now=T0)
+    verify = passwords.verify
+    other = connect(db_path)
+
+    def verify_then_reset(stored, password):
+        right = verify(stored, password)
+        join(other, reset, password="a new password", device="phone-c")
+        return right
+
+    monkeypatch.setattr(passwords, "verify", verify_then_reset)
+    try:
+        with pytest.raises(Unauthorized, match="wrong email or password"):
+            accounts.sign_in(db, SignIn(email="bea@example.org", password="battery staple", device_id="d"), now=T0)
+    finally:
+        other.close()
+
+    assert db.execute("SELECT count(*) FROM sessions WHERE device_id = 'd'").fetchone()[0] == 0
 
 
 def test_no_reset_link_for_a_deactivated_account(db, admin):

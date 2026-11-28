@@ -310,6 +310,20 @@ def test_a_password_reset_is_not_a_new_account(db_path, smtp):
     assert smtp.messages == []
 
 
+def test_a_first_password_from_a_reset_link_is_a_new_account(db_path, smtp):
+    with open_db(db_path) as conn:
+        mail.save(conn, settings(smtp))
+        admin_id = accounts.install_admin(conn, "Alex", "alex@example.org", "correct horse")
+        notify.set_categories(conn, admin_id, notify.Preferences(joined=True))
+        who = Principal(user_id=admin_id, device_id="admin-device", role="admin")
+        user_id, _ = accounts.invite(conn, who, accounts.Invite(name="Bea", email="bea@example.org"))
+        token = accounts.reset_link(conn, who, user_id)
+        accounts.redeem(conn, accounts.Redeem(token=token, password="battery staple", device_id="phone-b"))
+
+    wait_for(smtp)
+    assert "bea@example.org" in smtp.body()
+
+
 # --- an account locked (FR-USR-26) ---------------------------------------------------------------
 
 

@@ -465,17 +465,34 @@ def _unreserve(conn: sqlite3.Connection, email: str, locked_by_me: int | None) -
     _immediate(conn, work)
 
 
-def _succeed(conn: sqlite3.Connection, email: str, locked_by_me: int | None, now: int) -> None:
-    """A right password clears the count, unless another attempt locked the email while this one
-    was being checked: that lock stands."""
+def _succeed(
+    conn: sqlite3.Connection,
+    email: str,
+    password_hash: str,
+    locked_by_me: int | None,
+    device_id: str,
+    now: int,
+    client: Client | None,
+) -> Session | None:
+    """A right password clears the count and opens a session, or none for a deactivated account.
+    A lock another attempt set while this one was being checked stands. One transaction, so a
+    reset cannot land between the password check and the session."""
 
-    def work() -> None:
+    def work() -> Session | None:
+        row = conn.execute(
+            "SELECT user_id FROM accounts WHERE email = ? AND password_hash = ?", (email, password_hash)
+        ).fetchone()
+        if row is None:
+            raise Unauthorized("wrong email or password")
         until = _lock_until(conn, email, now)
         if until is not None and until != locked_by_me:
             raise _locked(until - now)
         conn.execute("DELETE FROM sign_in_locks WHERE email = ?", (email,))
+        if not get_user(conn, row["user_id"])["active"]:
+            return None
+        return _open_session(conn, row["user_id"], device_id, now, client)
 
-    _immediate(conn, work)
+    return _immediate(conn, work)
 
 
 def _clear_lock(conn: sqlite3.Connection, email: str, now: int) -> bool:
@@ -498,9 +515,10 @@ def sign_in(
     """
     now = now_ms() if now is None else now
     email = body.email.lower()
+    _check_device(body.device_id)
     locked_until = _reserve(conn, email, now)
     try:
-        row = conn.execute("SELECT user_id, password_hash FROM accounts WHERE email = ?", (email,)).fetchone()
+        row = conn.execute("SELECT password_hash FROM accounts WHERE email = ?", (email,)).fetchone()
         right = passwords.verify(row["password_hash"] if row else None, body.password)
     except BaseException:
         _unreserve(conn, email, locked_until)
@@ -511,10 +529,10 @@ def sign_in(
         # Known email or not, the same call: the mail's reads run on its own thread, not here.
         notify.account_locked(conn, email, wait_text(locked_until - now), address, now)
         raise _locked(locked_until - now)
-    _succeed(conn, email, locked_until, now)
-    if not get_user(conn, row["user_id"])["active"]:
+    session = _succeed(conn, email, row["password_hash"], locked_until, body.device_id, now, client)
+    if session is None:
         raise Deactivated("this account has been deactivated")
-    return _open_session(conn, row["user_id"], body.device_id, now, client)
+    return session
 
 
 def unlock(conn: sqlite3.Connection, who: Principal, user_id: str, now: int | None = None) -> None:
@@ -540,7 +558,7 @@ def _already_used(kind: str) -> ApiError:
 
 
 def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, client: Client | None = None) -> Session:
-    """Use an invite or reset link: set the password, open a session. The link is spent either way.
+    """Use an invite or reset link: set the password, open a session. Every link of the account is spent.
 
     The check and the spend are one transaction, so two concurrent redeems of
     the same token cannot both pass: the loser's UPDATE matches no row. The
@@ -571,6 +589,10 @@ def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, clien
         if spent.rowcount == 0:
             # Lost the race: another redeem of the same token committed first.
             raise _already_used(link["kind"])
+        conn.execute("UPDATE links SET used_at = ? WHERE user_id = ? AND used_at IS NULL", (now, link["user_id"]))
+        joined = conn.execute(
+            "SELECT 1 FROM accounts WHERE user_id = ? AND password_hash IS NULL", (link["user_id"],)
+        ).fetchone()
         conn.execute("UPDATE accounts SET password_hash = ? WHERE user_id = ?", (password_hash, link["user_id"]))
         # A new password is a fresh start: whatever guessing locked the old one is beside the point.
         _clear_lock(conn, email_of(conn, link["user_id"]), now)
@@ -584,9 +606,8 @@ def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, clien
     except BaseException:
         conn.execute("ROLLBACK")
         raise
-    if link["kind"] == "invite":
-        # First redemption of an invite is what "joined" means today (FR-USR-18). A reusable join
-        # link, built separately, calls notify.user_joined itself when it makes its own account.
+    if joined:
+        # A first password is what "joined" means (FR-USR-18). `join` notifies for itself.
         notify.user_joined(conn, link["user_id"])
     return session
 
