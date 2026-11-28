@@ -37,6 +37,23 @@ Web only: the iPhone app has one web view.
 **Considered:** note the stored cursor and `log_id` when the request starts; in the write transaction, drop the response
 if either changed. Tried on the dropped `tab-sync` work, where it was small.
 
+## An untouched edit form reports unsaved changes
+
+Leaving an **Edit item** form with no changes can ask about unsaved changes once the screen has updated. The form
+compares `category_ids` and the weight fields by reference, and `categoriesOf` returns a new array each time (`EditItem`
+in `client/src/ui/ItemPage.tsx`).
+
+**Considered:** compare them by value.
+
+## Folds stay shut across some searches
+
+A fold shut during one search stays shut in a different search that starts with the same letter. `useFolds`
+(`client/src/ui/folds.ts`) compares each query with the one that started the run, often a single letter.
+
+**Considered:** compare with the query in force when the fold was set, or with the previous query.
+
+**Deferred because:** low priority; the fold only needs reopening.
+
 ## Tidy the desk inventory's filter bar
 
 The desk **Inventory** screen opens with six labelled boxes reading "Any", two checkboxes, two buttons and a row count
