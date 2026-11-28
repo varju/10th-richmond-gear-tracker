@@ -45,8 +45,6 @@ export interface StoredEvent extends ReplayEvent {
   seq?: number;
   received_at?: number;
   reason?: string;
-  /** Waiting check-outs this move took off the session's list; deleting the move puts them back. Never sent. */
-  unwaited?: string[];
 }
 
 export interface Meta {
@@ -307,16 +305,6 @@ export class Store {
     metaStore.put(device_seq, "device_seq");
     const read = Object.fromEntries(SESSION_KEYS.map((key, i) => [key, values[i]])) as SessionMeta;
     const next = session ? afterMove(read, session, event.id, occurred_at, this.meta.user) : undefined;
-    if (session && next) {
-      const before = read.session_waiting ?? [];
-      const unwaited = [session.supersedes, ...(session.ends ?? [])].filter(
-        (w): w is string => w !== undefined && before.includes(w) && !(next.session_waiting ?? []).includes(w),
-      );
-      if (unwaited.length > 0) {
-        event.unwaited = unwaited;
-        tx.objectStore("events").put(event);
-      }
-    }
     if (next) {
       for (const key of SESSION_KEYS) {
         if (next[key] === undefined) metaStore.delete(key);
@@ -408,96 +396,6 @@ export class Store {
     metaStore.put(seq, "device_seq");
     await done(tx);
     this.meta.device_seq = seq;
-    this.recompute();
-  }
-
-  private readonly sending = new Set<string>();
-
-  /** Mark the records of a push in flight, so none is deleted while the server may be taking it. */
-  async whileSending<T>(events: StoredEvent[], run: () => Promise<T>): Promise<T> {
-    for (const e of events) this.sending.add(e.id);
-    try {
-      return await run();
-    } finally {
-      for (const e of events) this.sending.delete(e.id);
-    }
-  }
-
-  /** Unsent records no later unsent record refers to, and no push is carrying (FR-OFF-16). */
-  deletableIds(): Set<string> {
-    const pending = this.pending;
-    const sent = [...this.events.values()].filter((e) => e.sent === "yes" && e.device_id === this.meta.device_id);
-    const sentRefs: (string | undefined)[] = [];
-    const pendingRefs = pending.map((e) => JSON.stringify(e.payload));
-    const refers = (l: StoredEvent, ref: string, e: StoredEvent) =>
-      l.entity_id === e.entity_id || ref.includes(e.id) || ref.includes(e.entity_id);
-    const free = new Set<string>();
-    pending.forEach((e, i) => {
-      if (this.sending.has(e.id)) return;
-      const heldByPending = pending.slice(i + 1).some((l, k) => refers(l, pendingRefs[i + 1 + k]!, e));
-      const heldBySent = sent.some(
-        (l, k) => l.occurred_at > e.occurred_at && refers(l, (sentRefs[k] ??= JSON.stringify(l.payload)), e),
-      );
-      if (!heldByPending && !heldBySent) free.add(e.id);
-    });
-    return free;
-  }
-
-  deletable(id: string): boolean {
-    return this.deletableIds().has(id);
-  }
-
-  /**
-   * Delete a record made here that has not been sent. It never left the device, so nobody else has it.
-   * It leaves memory first, so a sync starting now cannot pick it up; the stored row is then checked
-   * again, in case another tab sent it.
-   */
-  async deleteUnsent(id: string): Promise<void> {
-    const target = this.events.get(id);
-    if (!target || !this.deletable(id)) throw new Error("That record cannot be deleted.");
-    this.events.delete(id);
-    let left: string[] | undefined;
-    let restarted: number | undefined;
-    try {
-      const tx = this.db.transaction(["meta", "events"], "readwrite");
-      const events = tx.objectStore("events");
-      const row = (await req(events.get(id))) as StoredEvent | undefined;
-      if (row?.sent !== "no") throw new Error("That record cannot be deleted.");
-      const metaStore = tx.objectStore("meta");
-      const waiting = (await req(metaStore.get("session_waiting"))) as string[] | undefined;
-      const restored = target.unwaited ?? [];
-      if (waiting?.includes(id) || restored.length > 0) {
-        left = [...(waiting ?? []).filter((w) => w !== id), ...restored.filter((w) => !waiting?.includes(w))];
-        if (left.length > 0) {
-          metaStore.put(left, "session_waiting");
-          if (!waiting?.length) {
-            restarted = this.now();
-            metaStore.put(this.meta.user?.id, "session_waiting_user");
-            metaStore.put(restarted, "session_event_at");
-          }
-        } else {
-          metaStore.delete("session_waiting");
-          metaStore.delete("session_waiting_user");
-          metaStore.delete("session_event_at");
-        }
-      }
-      events.delete(id);
-      await done(tx);
-      if (left?.length) {
-        this.meta.session_waiting = left;
-        if (restarted !== undefined) {
-          this.meta.session_waiting_user = this.meta.user?.id;
-          this.meta.session_event_at = restarted;
-        }
-      } else if (left) {
-        delete this.meta.session_waiting;
-        delete this.meta.session_waiting_user;
-        delete this.meta.session_event_at;
-      }
-    } catch (error) {
-      this.events.set(id, target);
-      throw error;
-    }
     this.recompute();
   }
 

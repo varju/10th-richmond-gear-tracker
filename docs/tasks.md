@@ -28,27 +28,19 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Deleting an unsent record, loose ends
-
-Found reviewing the delete (`deleteUnsent` in `client/src/lib/store.ts`):
-
-- A second tab on the same device keeps the record in its own memory and can still push it, or write its row back.
-  Re-read the stored rows before each push, or leave a tombstone the other tab honors.
-- A photo queued for an unsent item or repair that gets deleted stays queued, then the upload gets a 404 and drops it.
-  Hold the record while it has a queued photo, or delete the photo with it.
-- `deletableIds` matches dependents by substring, so an unrelated record can hold a delete.
-- A push whose reply was lost can have reached the server. `whileSending` then releases the record, Delete removes the
-  row, and the next pull brings the server's copy back. Keep the ids held until the next successful sync.
-- `whileSending` does not call `notify()`, so Unsent records keeps showing Delete during a push. Tapping it fails with a
-  generic error.
-
 ## A second tab shows stale gear
 
 A tab reads the stored records only when it opens (`Store.open` in `client/src/lib/store.ts`), and any link can now open
 another. Offline, check an item out in the new tab and the first still shows it in, so it can go out twice.
 
-**Considered:** reload the stored rows when another tab writes (`BroadcastChannel`) and before each push. That also
-covers the second-tab case under deleting an unsent record.
+**Considered:**
+
+- Web only: the iPhone app has one web view.
+- Re-read the stored rows when a tab becomes visible again. That may be enough, with no `BroadcastChannel`.
+- Keep each tab pushing only the records it made. If tabs push each other's, they push the same records at once, and the
+  server can send a repair email twice.
+- Don't adopt a stored snapshot from another build without checking `snapshot_version`, or two builds open together keep
+  fetching it again.
 
 ## Two tabs pulling at once
 
@@ -58,11 +50,6 @@ Web only: the iPhone app has one web view.
 
 **Considered:** note the stored cursor and `log_id` when the request starts; in the write transaction, drop the response
 if either changed. Tried on the dropped `tab-sync` work, where it was small.
-
-## Review findings, smaller
-
-- Deleting a move restores its waiting check-outs into whatever session is current, stamps the deleting user as owner,
-  and appends them rather than putting them back in place. Restore only into the session the move left.
 
 ## Tidy the desk inventory's filter bar
 
