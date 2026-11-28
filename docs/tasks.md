@@ -50,6 +50,15 @@ another. Offline, check an item out in the new tab and the first still shows it 
 **Considered:** reload the stored rows when another tab writes (`BroadcastChannel`) and before each push. That also
 covers the second-tab case under deleting an unsent record.
 
+## Two tabs pulling at once
+
+Tabs on one device share the database. If two pull or bootstrap at the same time, one can delete rows the other just
+pulled, or fold an old event into the snapshot twice (`receive`, `bootstrap` and `trim` in `client/src/lib/store.ts`).
+Web only: the iPhone app has one web view.
+
+**Considered:** note the stored cursor and `log_id` when the request starts; in the write transaction, drop the response
+if either changed. Tried on the dropped `tab-sync` work, where it was small.
+
 ## Review findings, smaller
 
 - Deleting a move restores its waiting check-outs into whatever session is current, stamps the deleting user as owner,
