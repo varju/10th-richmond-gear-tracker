@@ -29,6 +29,14 @@ export function useBlockFileDrop(active: boolean) {
   }, [active]);
 }
 
+/** A text box takes its own drops. */
+const editable = (target: EventTarget | null): boolean =>
+  target instanceof Element &&
+  target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']") !== null;
+/** The menu, a sheet or a dialog is over the page. The photo viewer is caught by `viewing` too. */
+const covered = (): boolean =>
+  document.querySelector("[role=dialog], [role=alertdialog], dialog[open], main.behind-menu") !== null;
+
 /**
  * The photos on an item or a ticket (FR-INV-11, FR-REP-01). Thumbnails are
  * fetched when online and shown from memory. Offline, the count is all there
@@ -110,7 +118,7 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
     let depth = 0;
     const hasFiles = (e: DragEvent) => e.dataTransfer?.types.includes("Files") ?? false;
     const enter = (e: DragEvent) => {
-      if (!hasFiles(e) || viewing.current) return;
+      if (!hasFiles(e) || viewing.current || editable(e.target) || covered()) return;
       depth++;
       setDragging(true);
     };
@@ -118,7 +126,7 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
       if (hasFiles(e)) e.preventDefault();
     };
     const leave = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
+      if (!hasFiles(e) || editable(e.target)) return;
       depth = Math.max(0, depth - 1);
       if (depth === 0) setDragging(false);
     };
@@ -127,7 +135,7 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      if (viewing.current) return;
+      if (viewing.current || covered() || editable(e.target)) return;
       const files = [...(e.dataTransfer?.files ?? [])];
       const images = files.filter((f) => f.type.startsWith("image/"));
       if (images.length === 0) return setError("Only photos can be dropped here");

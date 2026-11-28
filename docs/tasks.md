@@ -54,8 +54,6 @@ covers the second-tab case under deleting an unsent record.
 
 - Deleting a move restores its waiting check-outs into whatever session is current, stamps the deleting user as owner,
   and appends them rather than putting them back in place. Restore only into the session the move left.
-- The photo drop handler in `client/src/ui/Photos.tsx` listens on the document, so a file dropped on a text box becomes
-  a photo. Skip editable targets and open dialogs.
 - `client/src/ui/noRequirementIds.test.ts` scans `client/src/ui` only; messages thrown in `client/src/lib` are not
   checked.
 

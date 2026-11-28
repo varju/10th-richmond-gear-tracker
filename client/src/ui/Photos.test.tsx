@@ -94,9 +94,9 @@ test("a new photo waits on the device and asks for a sync", async () => {
   expect(sync).toHaveBeenCalled();
 });
 
-function drag(type: string, types: string[], files: File[] = []) {
-  fireEvent(
-    document,
+function drag(type: string, types: string[], files: File[] = [], target: Node = document) {
+  return fireEvent(
+    target,
     Object.assign(new Event(type, { bubbles: true, cancelable: true }), { dataTransfer: { types, files } }),
   );
 }
@@ -163,6 +163,72 @@ test("a file dropped where there are no photos is not opened by the browser", ()
   });
   document.dispatchEvent(e);
   expect(e.defaultPrevented).toBe(true);
+});
+
+test("a file dropped on a text box is not a photo, and the browser does not open it", async () => {
+  renderInShell(
+    <>
+      <input aria-label="Note" />
+      <Photos store={store} on={on()} />
+    </>,
+    Date.now,
+    offline,
+  );
+  const note = screen.getByLabelText("Note");
+  drag("dragenter", ["Files"], [], note);
+  expect(screen.queryByText("Drop to add a photo")).not.toBeInTheDocument();
+  expect(drag("drop", ["Files"], [jpeg()], note)).toBe(false);
+  expect(await pendingPhotos(store, on())).toHaveLength(0);
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("the drop target hides over a text box and comes back past it", () => {
+  renderInShell(
+    <>
+      <input aria-label="Note" />
+      <Photos store={store} on={on()} />
+    </>,
+    Date.now,
+    offline,
+  );
+  const note = screen.getByLabelText("Note");
+  drag("dragenter", ["Files"], [], document.body);
+  expect(screen.getByText("Drop to add a photo")).toBeInTheDocument();
+  drag("dragenter", ["Files"], [], note);
+  drag("dragleave", ["Files"], [], document.body);
+  expect(screen.queryByText("Drop to add a photo")).not.toBeInTheDocument();
+  drag("dragenter", ["Files"], [], document.body);
+  drag("dragleave", ["Files"], [], note);
+  expect(screen.getByText("Drop to add a photo")).toBeInTheDocument();
+});
+
+test("a file dropped while another dialog is up adds nothing", async () => {
+  renderInShell(
+    <>
+      <div role="alertdialog" aria-label="Unsaved changes" />
+      <Photos store={store} on={on()} />
+    </>,
+    Date.now,
+    offline,
+  );
+  drag("dragenter", ["Files"]);
+  expect(screen.queryByText("Drop to add a photo")).not.toBeInTheDocument();
+  drag("drop", ["Files"], [jpeg()]);
+  expect(await pendingPhotos(store, on())).toHaveLength(0);
+});
+
+test("a file dropped on the open menu adds nothing, and the browser does not open it", async () => {
+  renderInShell(
+    <main className="behind-menu">
+      <Photos store={store} on={on()} />
+    </main>,
+    Date.now,
+    offline,
+  );
+  drag("dragenter", ["Files"]);
+  expect(screen.queryByText("Drop to add a photo")).not.toBeInTheDocument();
+  expect(drag("drop", ["Files"], [jpeg()])).toBe(false);
+  expect(await pendingPhotos(store, on())).toHaveLength(0);
 });
 
 test("dragging text shows no drop target", () => {
