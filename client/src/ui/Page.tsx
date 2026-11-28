@@ -84,7 +84,7 @@ export function Page({ title, back, children, actions }: Props) {
           <button
             className="corner"
             type="button"
-            onClick={() => setOpen((o) => !o)}
+            onClick={() => (open ? setOpen(false) : guard(() => setOpen(true)))}
             aria-label={open ? "Close menu" : "Menu"}
           >
             {open ? "✕" : "☰"}

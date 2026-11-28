@@ -52,7 +52,6 @@ covers the second-tab case under deleting an unsent record.
 
 ## Review findings, smaller
 
-- On a phone, opening the menu unmounts the screen and drops some drafts without asking (a fault report, a note).
 - On a phone, the menu link for the current screen leaves the menu open.
 - Deleting a move restores its waiting check-outs into whatever session is current, stamps the deleting user as owner,
   and appends them rather than putting them back in place. Restore only into the session the move left.

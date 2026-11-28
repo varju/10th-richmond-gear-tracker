@@ -716,6 +716,40 @@ test("the menu opens from any screen, and a link from it lands with the menu clo
   expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
 });
 
+test("opening the menu with a draft asks first; Keep editing keeps it, Discard opens the menu", async () => {
+  await fixture();
+  navigate("/settings/locations");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("New location"), "Dry locker");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("New location")).toHaveValue("Dry locker");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }));
+  expect(screen.getByRole("navigation", { name: "Menu" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(screen.getByLabelText("New location")).toHaveValue("");
+});
+
+test("opening the menu with a draft and choosing Save saves it, then opens the menu", async () => {
+  await fixture();
+  navigate("/settings/locations");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("New location"), "Dry locker");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save" }));
+  expect(await screen.findByRole("navigation", { name: "Menu" })).toBeInTheDocument();
+  await waitFor(() =>
+    expect(inv.locations(store.state).map((l) => l.name)).toEqual(["Cold locker", "Warm locker", "Dry locker"]),
+  );
+});
+
 test("the phone header has a house that goes home, on every screen but Home", async () => {
   await fixture();
   navigate("/repairs");
