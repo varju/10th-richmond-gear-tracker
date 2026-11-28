@@ -8,6 +8,8 @@ import { unsaved } from "./unsaved";
 export function startSwipe(bridge = window.Capacitor, native = NATIVE): () => void {
   if (!native || !bridge) return () => {};
   let on: boolean | null = null;
+  let queued = false;
+  let stopped = false;
   // At start too: the web view outlives a page reload, and may still hold the swipe off.
   const send = () => {
     const next = !unsaved.any;
@@ -17,6 +19,19 @@ export function startSwipe(bridge = window.Capacitor, native = NATIVE): () => vo
       // A build without the plugin keeps the swipe as it is.
     });
   };
+  // A draft's save state changing unregisters and registers it in one commit.
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (!stopped) send();
+    });
+  };
   send();
-  return unsaved.subscribe(send);
+  const unsubscribe = unsaved.subscribe(later);
+  return () => {
+    stopped = true;
+    unsubscribe();
+  };
 }
