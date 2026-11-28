@@ -261,14 +261,6 @@ existing cell-escaping policy to free-text unit numbers and verify that export a
 [CSV escaping and row](src/gear_tracker/inventory_csv.py:67), [unescaped number](src/gear_tracker/inventory_csv.py:126),
 [unit number input](client/src/ui/ItemPage.tsx:1311)
 
-### 10. Backup can report success while taking a copy of an empty database
-
-SQLite opens a missing source path in create mode. Its integrity check accepts the new empty database, so the backup
-command publishes a valid-looking archive and runs retention pruning. I confirmed that passing a missing source in an
-isolated directory created both the empty database and an archive. Open the source with SQLite's read-only mode and
-check for the application schema before publishing or pruning. [Backup source open](src/gear_tracker/backup.py:56),
-[archive and prune](src/gear_tracker/backup.py:75)
-
 ### 11. Password recovery can leave older credentials usable
 
 Sign-in reads and verifies a hash before session creation. If a reset replaces the hash and revokes existing sessions
