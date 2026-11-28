@@ -8,7 +8,7 @@ import pydantic
 import pytest
 
 from gear_tracker import accounts, passwords, views
-from gear_tracker.accounts import Client, Invite, Redeem, SignIn
+from gear_tracker.accounts import Client, Invite, Redeem, SignIn, UserEdit
 from gear_tracker.db import BUSY_TIMEOUT_MS, connect
 from gear_tracker.derived import snapshot
 from gear_tracker.errors import (
@@ -246,6 +246,67 @@ def test_a_reset_spends_an_unused_invite(db, admin):
         join(db, token, password="another password")
 
 
+def test_an_old_invite_signs_out_an_account_that_has_a_password(db, admin):
+    """NFR-SEC-33."""
+    user_id, token = invite(db, admin)
+    phone = join(db, token)
+    db.execute("UPDATE links SET used_at = NULL WHERE user_id = ?", (user_id,))
+
+    join(db, token, password="a new password", device="phone-c")
+
+    assert accounts.authenticate(db, phone.token) is None
+
+
+def test_a_new_email_ends_links_sent_to_the_old_one(db, admin):
+    """NFR-SEC-31."""
+    user_id, token = invite(db, admin)
+
+    accounts.edit_user(db, admin, user_id, UserEdit(email="bea@new.example.org"), now=T0)
+
+    with pytest.raises(Unauthorized, match="not valid"):
+        join(db, token)
+
+
+def test_the_same_email_keeps_links(db, admin):
+    user_id, token = invite(db, admin)
+
+    accounts.edit_user(db, admin, user_id, UserEdit(email="Bea@Example.org"), now=T0)
+
+    join(db, token)
+
+
+def test_links_do_not_come_back_with_reactivation(db, admin):
+    """NFR-SEC-32."""
+    user_id, token = invite(db, admin)
+    accounts.deactivate(db, admin, user_id, now=T0)
+    accounts.reactivate(db, admin, user_id, now=T0 + 1)
+
+    with pytest.raises(Unauthorized, match="not valid"):
+        join(db, token)
+
+
+@pytest.mark.parametrize(
+    ("end", "error"),
+    [
+        (lambda db, admin, user_id, token: accounts.sign_out(db, token, now=T0), Unauthorized),
+        (lambda db, admin, user_id, token: accounts.deactivate(db, admin, user_id, now=T0), Deactivated),
+    ],
+    ids=["revoked", "deactivated"],
+)
+def test_no_assistant_for_a_caller_cut_off_mid_request(db, admin, end, error):
+    """NFR-SEC-34."""
+    user_id, token = invite(db, admin)
+    phone = join(db, token)
+    who = accounts.authenticate(db, phone.token)
+    assert who is not None
+    end(db, admin, user_id, phone.token)
+
+    with pytest.raises(error):
+        accounts.connect_assistant(db, who, phone.token, now=T0)
+
+    assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1
+
+
 def test_a_reset_during_the_password_check_stops_that_sign_in(db, db_path, admin, monkeypatch):
     user_id, token = invite(db, admin)
     join(db, token)
@@ -351,7 +412,7 @@ def _bea(db, admin, role="user"):
     laptop = accounts.sign_in(db, SignIn(email="bea@example.org", password="battery staple", device_id="laptop-b"))
     who = accounts.authenticate(db, phone.token)
     assert who is not None
-    _, assistant = accounts.connect_assistant(db, who, now=T0)
+    _, assistant = accounts.connect_assistant(db, who, phone.token, now=T0)
     return user_id, who, phone, laptop, assistant
 
 
@@ -780,11 +841,10 @@ def test_a_session_from_before_gets_its_label_on_its_next_request(db, admin):
 
 
 def test_an_assistant_keeps_no_label_or_version(db, admin):
-    alex = accounts.authenticate(
-        db, accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="p")).token
-    )
+    session = accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="p"))
+    alex = accounts.authenticate(db, session.token)
     assert alex is not None
-    device_id, session = accounts.connect_assistant(db, alex, now=T0)
+    device_id, session = accounts.connect_assistant(db, alex, session.token, now=T0)
     accounts.authenticate(db, session.token, seen=WEB, now=T0 + DAY)
     assert tuple(session_row(db, device_id)) == (None, None, T0 + DAY)
 
@@ -828,7 +888,7 @@ def test_client_versions_count_devices_across_users(db, admin):
     accounts.revoke_device(db, admin, user_id, "old-b", now=T0)
     me = accounts.authenticate(db, alex.token)
     assert me is not None
-    accounts.connect_assistant(db, me, now=T0 + 2 * HOUR)
+    accounts.connect_assistant(db, me, alex.token, now=T0 + 2 * HOUR)
 
     assert accounts.client_versions(db, admin) == [
         {"client_version": "web abc1234", "devices": 2, "last_seen_at": T0 + HOUR},

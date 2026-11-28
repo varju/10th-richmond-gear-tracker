@@ -588,13 +588,13 @@ def create_app(
     # --- assistants ------------------------------------------------------------------------
 
     @app.post("/assistant/connect")
-    def connect_assistant(conn: Db, who: Who) -> dict[str, Any]:
+    def connect_assistant(conn: Db, who: Who, request: Request) -> dict[str, Any]:
         """A token for an MCP client, minted by whoever is signed in (FR-MCP-01).
 
         Shown once, like an invite link. It is a device session, so it is in the
         user's device list and revoked the same way (FR-MCP-02).
         """
-        device_id, session = accounts.connect_assistant(conn, who)
+        device_id, session = accounts.connect_assistant(conn, who, bearer(request) or "")
         return stamped({"token": session.token, "device_id": device_id, "path": assistant.MCP_PATH})
 
     # --- users (Admins) ------------------------------------------------------------------

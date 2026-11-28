@@ -100,6 +100,21 @@ def test_reset_link_gets_a_locked_out_admin_back_in(tmp_path, monkeypatch, capsy
             accounts.sign_in(conn, SignIn(email="alex@example.org", password="forgotten one", device_id="p"))
 
 
+def test_no_reset_link_for_a_deactivated_account(tmp_path, monkeypatch, capsys):
+    db = str(with_admin(tmp_path, monkeypatch, capsys))
+    with open_db(db) as conn:
+        alex = accounts.user_id_of(conn, "alex@example.org")
+        assert alex is not None
+        admin = Principal(user_id=alex, device_id="server", active=True, role="admin")
+        bea_id, _ = accounts.invite(conn, admin, Invite(name="Bea", email="bea@example.org", role="user"))
+        accounts.deactivate(conn, admin, bea_id)
+
+    code, out, err = run(monkeypatch, capsys, "--db", db, "reset-link", "--email", "bea@example.org")
+    assert code == 1
+    assert "reactivate" in err
+    assert not out
+
+
 def test_reset_link_for_nobody(tmp_path, monkeypatch, capsys):
     code, _, err = run(monkeypatch, capsys, "--db", str(tmp_path / "g.db"), "reset-link", "--email", "x@example.org")
     assert code == 1

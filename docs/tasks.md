@@ -138,20 +138,6 @@ round-trip the literal value.
 Code: [CSV escaping and row, unescaped number](../src/gear_tracker/inventory_csv.py),
 [unit number input](../client/src/ui/ItemPage.tsx).
 
-## Some account changes leave credentials usable
-
-- A password reset that commits while **Connect the assistant** is running does not revoke the new assistant token: the
-  session is opened without rechecking the caller's.
-- Changing a user's email leaves links sent to the old address usable.
-- Deactivating leaves unused links, which work again after reactivation.
-- Only a reset link revokes sessions. An invite left unused before every link was spent on redeem can still change a
-  password and leave sessions signed in, for up to a week after that deploy.
-
-**Considered:** open the assistant session in a transaction that confirms the caller's session is unrevoked, spend
-unused links on email change and deactivation, and revoke sessions whenever the account already had a password.
-
-Code: [Assistant connect, redemption, email change, deactivation](../src/gear_tracker/accounts.py).
-
 ## Signing in as someone else retires pending records
 
 The server can revoke a session while it still has unsent work. Sync clears the invalid token and retains the

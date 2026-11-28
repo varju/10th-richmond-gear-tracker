@@ -2585,7 +2585,8 @@ def set_user_role(user_id: str, role: accounts.Role) -> dict[str, Any]:
 
 
 def update_user(user_id: str, fields: accounts.UserEdit) -> dict[str, Any]:
-    """Fix a person's name, email, or both (FR-USR-04). Give only what changes. Admins only."""
+    """Fix a person's name, email, or both (FR-USR-04). Give only what changes. A new email ends links
+    already sent; reset_link makes a new one. Admins only."""
     with _open() as (conn, who):
         accounts.edit_user(conn, who, user_id, fields)
         return {"user": {**_user_brief(accounts.get_user(conn, user_id)), "email": accounts.email_of(conn, user_id)}}

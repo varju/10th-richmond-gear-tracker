@@ -136,9 +136,7 @@ def main(argv: list[str] | None = None) -> int:
                 if user_id is None:
                     print(f"error: no account for {args.email}", file=sys.stderr)
                     return 1
-                # The keyboard is the credential here, so no Admin principal is needed.
-                token = accounts._issue_link(conn, user_id, "reset", accounts.now_ms())
-                print(token)
+                print(accounts.issue_reset_link(conn, user_id))
         except ApiError as exc:
             print(f"error: {exc.message}", file=sys.stderr)
             return 1

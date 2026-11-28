@@ -183,7 +183,8 @@ last Admin cannot be demoted or deactivated.
 
 ### Fix a name or a misspelled email
 
-Open **Users**, pick the person, and tap **Edit name or email**.
+Open **Users**, pick the person, and tap **Edit name or email**. A new email stops links already sent, so tap **Reset
+link** if they still need one.
 
 ### A forgotten password
 

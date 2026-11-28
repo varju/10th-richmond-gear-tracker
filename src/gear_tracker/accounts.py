@@ -307,6 +307,11 @@ def _issue_link(conn: sqlite3.Connection, user_id: str, kind: str, now: int) -> 
     return token
 
 
+def _drop_links(conn: sqlite3.Connection, user_id: str) -> None:
+    """Deleted, not marked used: a used link says it worked once."""
+    conn.execute("DELETE FROM links WHERE user_id = ? AND used_at IS NULL", (user_id,))
+
+
 def _open_session(
     conn: sqlite3.Connection, user_id: str, device_id: str, now: int, client: Client | None = None
 ) -> Session:
@@ -596,7 +601,7 @@ def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, clien
         conn.execute("UPDATE accounts SET password_hash = ? WHERE user_id = ?", (password_hash, link["user_id"]))
         # A new password is a fresh start: whatever guessing locked the old one is beside the point.
         _clear_lock(conn, email_of(conn, link["user_id"]), now)
-        if link["kind"] == "reset":
+        if not joined:
             # Whoever had the old password does not keep the sessions it opened.
             conn.execute(
                 "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now, link["user_id"])
@@ -644,17 +649,27 @@ def sign_out(conn: sqlite3.Connection, token: str, now: int | None = None) -> No
     )
 
 
-def connect_assistant(conn: sqlite3.Connection, who: Principal, now: int | None = None) -> tuple[str, Session]:
+def connect_assistant(
+    conn: sqlite3.Connection, who: Principal, token: str, now: int | None = None
+) -> tuple[str, Session]:
     """A token a signed-in person mints for themselves, with no Admin involved (FR-MCP-01).
 
     It is an ordinary device session (FR-MCP-02), so it is in the device list
     and revoked like a lost device. The device_id says which one it is.
     """
-    if not who.active:
-        raise Deactivated("this account has been deactivated")
     now = now_ms() if now is None else now
     device_id = ASSISTANT_PREFIX + new_ulid(now)
-    return device_id, _open_session(conn, who.user_id, device_id, now)
+
+    def work() -> Session:
+        # Read again: a reset or deactivation may have landed since the request was authenticated.
+        caller = authenticate(conn, token)
+        if caller is None:
+            raise Unauthorized("sign in again")
+        if not caller.active:
+            raise Deactivated("this account has been deactivated")
+        return _open_session(conn, who.user_id, device_id, now)
+
+    return device_id, _immediate(conn, work)
 
 
 def authenticate(
@@ -725,10 +740,19 @@ def invite(conn: sqlite3.Connection, who: Principal, body: Invite, now: int | No
 
 def reset_link(conn: sqlite3.Connection, who: Principal, user_id: str, now: int | None = None) -> str:
     _require_admin(who)
+    return issue_reset_link(conn, user_id, now)
+
+
+def issue_reset_link(conn: sqlite3.Connection, user_id: str, now: int | None = None) -> str:
+    """No role check: for `reset_link`, and the command line, where the keyboard is the credential."""
     now = now_ms() if now is None else now
-    if not get_user(conn, user_id)["active"]:
-        raise Conflict("reactivate the account first")
-    return _issue_link(conn, user_id, "reset", now)
+
+    def work() -> str:
+        if not get_user(conn, user_id)["active"]:
+            raise Conflict("reactivate the account first")
+        return _issue_link(conn, user_id, "reset", now)
+
+    return _immediate(conn, work)
 
 
 def create_join_link(conn: sqlite3.Connection, who: Principal, body: CreateJoinLink, now: int | None = None) -> dict:
@@ -821,12 +845,17 @@ def _change_email(conn: sqlite3.Connection, user_id: str, email: str) -> None:
     value the way `_change` does — the row itself is not history.
     """
     email = email.lower()
-    if email_of(conn, user_id) == email:
-        return
-    try:
-        conn.execute("UPDATE accounts SET email = ? WHERE user_id = ?", (email, user_id))
-    except sqlite3.IntegrityError:
-        raise Conflict("an account with that email already exists") from None
+
+    def work() -> None:
+        if email_of(conn, user_id) == email:
+            return
+        try:
+            conn.execute("UPDATE accounts SET email = ? WHERE user_id = ?", (email, user_id))
+        except sqlite3.IntegrityError:
+            raise Conflict("an account with that email already exists") from None
+        _drop_links(conn, user_id)
+
+    _immediate(conn, work)
 
 
 def edit_user(conn: sqlite3.Connection, who: Principal, user_id: str, body: UserEdit, now: int | None = None) -> None:
@@ -917,6 +946,7 @@ def _deactivate(
             raise Deactivated("this account has been deactivated")
         _guard_last_admin(conn, user_id, last_admin)
         _change(conn, actor_id, user_id, "active", False, now)
+        _drop_links(conn, user_id)
         conn.execute(
             "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL"
             " AND (token_hash = ? OR substr(device_id, 1, ?) = ?)",

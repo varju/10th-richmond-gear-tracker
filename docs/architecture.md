@@ -933,7 +933,7 @@ like the found-report limits (NFR-SEC-18). At most three argon2 calls run at onc
 (NFR-SEC-20). A new password is checked against a bundled list of common ones, with no network call (NFR-SEC-22).
 
 Invite and reset links are one-time tokens (FR-USR-12). They die after seven days unused; sessions do not expire, links
-do. Redeeming a reset revokes the sessions the old password opened.
+do. A new email or a deactivation ends unused links. A new password from a link revokes the sessions the old one opened.
 
 Deleting your own account (`POST /me/deactivate`, FR-USR-25) is the same deactivation an Admin does, with the person as
 the actor. It also revokes the calling session at once. Their other devices keep the final push of FR-OFF-06, then sign
