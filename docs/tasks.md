@@ -28,20 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A second tab shows stale gear
-
-A tab reads the stored records only when it opens (`Store.open` in `client/src/lib/store.ts`), and any link can now open
-another. Offline, check an item out in the new tab and the first still shows it in, so it can go out twice.
-
-**Considered:**
-
-- Web only: the iPhone app has one web view.
-- Re-read the stored rows when a tab becomes visible again. That may be enough, with no `BroadcastChannel`.
-- Keep each tab pushing only the records it made. If tabs push each other's, they push the same records at once, and the
-  server can send a repair email twice.
-- Don't adopt a stored snapshot from another build without checking `snapshot_version`, or two builds open together keep
-  fetching it again.
-
 ## Two tabs pulling at once
 
 Tabs on one device share the database. If two pull or bootstrap at the same time, one can delete rows the other just

@@ -113,14 +113,29 @@ export function App({ store, api, now = Date.now }: Props) {
   useEffect(() => {
     void runSync();
     const online = () => void runSync();
-    const visible = () => document.visibilityState === "visible" && void runSync();
+    const refresh = async () => {
+      // Held so that no sync writes to the store while it is being replaced.
+      inFlight.current = true;
+      try {
+        await store.reload();
+      } finally {
+        inFlight.current = false;
+        void runSync();
+      }
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible" && !inFlight.current) void refresh();
+    };
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visible);
+    // Windows side by side are all visible; only focus moves.
+    window.addEventListener("focus", visible);
     return () => {
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", visible);
+      window.removeEventListener("focus", visible);
     };
-  }, [runSync]);
+  }, [store, runSync]);
 
   // And the moment anything is unsent (FR-OFF-03).
   useEffect(() => autoSync(store, runSync), [store, runSync]);

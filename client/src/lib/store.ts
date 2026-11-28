@@ -3,8 +3,8 @@
  *
  * The data is a snapshot plus the events after it (FR-OFF-14). State is
  * replayed from those on every change; 500 items make that cheap. IndexedDB is
- * written through on change and read once, here in open() (see architecture.md,
- * "In memory").
+ * written through on change, and read by open() and reload() (see
+ * architecture.md, "In memory").
  */
 import type { CalendarEvent, OutgoingEvent, ServerEvent, User } from "./api";
 import { RETENTION_MS } from "./clock";
@@ -121,6 +121,8 @@ function seqCollision(reason: string): number | undefined {
 }
 
 export class Store {
+  meta!: Meta;
+  private snapshot: State = {};
   state: State = {};
   /** Bumped on every change, for useSyncExternalStore. */
   version = 0;
@@ -134,14 +136,19 @@ export class Store {
 
   private constructor(
     private db: IDBDatabase,
-    public meta: Meta,
-    private snapshot: State,
     /** The clock every record is stamped with. Tests hand in their own. */
     readonly now: () => number,
   ) {}
 
   static async open(db: IDBDatabase, now: () => number = Date.now): Promise<Store> {
-    const tx = db.transaction(["meta", "events"], "readwrite");
+    const store = new Store(db, now);
+    await store.reload();
+    return store;
+  }
+
+  /** Replace what is in memory with what is stored, to pick up another tab's writes. Not safe during a sync. */
+  async reload(): Promise<void> {
+    const tx = this.db.transaction(["meta", "events"], "readwrite");
     const metaStore = tx.objectStore("meta");
     const [keys, values, events] = await Promise.all([
       req(metaStore.getAllKeys()),
@@ -152,14 +159,14 @@ export class Store {
       snapshot?: State;
     };
     const { snapshot = {}, ...rest } = raw;
-    const meta: Meta = { device_id: newUlid(now()), device_seq: 0, clock_offset: 0, ...rest };
+    const meta: Meta = { device_id: newUlid(this.now()), device_seq: 0, clock_offset: 0, ...rest };
     if (!raw.device_id) metaStore.put(meta.device_id, "device_id");
     await done(tx);
 
-    const store = new Store(db, meta, snapshot, now);
-    for (const event of events) store.events.set(event.id, event);
-    store.recompute();
-    return store;
+    this.meta = meta;
+    this.snapshot = snapshot;
+    this.events = new Map(events.map((e) => [e.id, e]));
+    this.recompute();
   }
 
   subscribe = (listener: () => void): (() => void) => {

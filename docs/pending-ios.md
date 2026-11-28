@@ -14,3 +14,5 @@ What the app does differently.
 - **Unsent records** no longer offers **Delete**; fix a mistake with the usual corrections.
 
 ## Chores
+
+- Coming back to the front, or window focus, re-reads the stored records before syncing, for the web's second tab.

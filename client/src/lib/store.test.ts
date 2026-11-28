@@ -110,6 +110,23 @@ test("two tabs of the same device never hand out the same device_seq", async () 
   expect(seqs).toEqual([1, 2, 3, 4]);
 });
 
+test("reload picks up what another tab recorded", async () => {
+  const db = await openDb("test", factory);
+  const tabA = await Store.open(db, () => clock);
+  await tent(tabA, "created", { name: "Tent" });
+  const tabB = await Store.open(db, () => clock);
+  clock += 10;
+  await tent(tabB, "checked_out", { holder_id: "bob" });
+  expect(tabA.items["tent-1"]?.status).not.toBe("out");
+  const before = tabA.version;
+
+  await tabA.reload();
+
+  expect(tabA.items["tent-1"]).toMatchObject({ status: "out", holder_id: "bob" });
+  expect(tabA.pending).toHaveLength(2);
+  expect(tabA.version).toBeGreaterThan(before);
+});
+
 test("what goes to the server is exactly what it validates", async () => {
   const store = await open();
   const event = await tent(store, "created", { name: "Tent" });

@@ -242,8 +242,9 @@ code's earlier bind says which.
 500 items is small. Load them all at start, hold them in memory, and filter in JavaScript. NFR-PERF-01's 200 ms search
 budget is then met by an array filter with room to spare, and there is no client-side query language to learn or debug.
 
-IndexedDB is the persistence layer underneath: write through on change, read once on boot. NFR-PERF-07 budgets 10 MB for
-500 items, which is generous for records with no photos.
+IndexedDB is the persistence layer underneath: write through on change, read on boot and when a tab comes back to the
+front, to pick up another tab's writes. NFR-PERF-07 budgets 10 MB for 500 items, which is generous for records with no
+photos.
 
 ### On the device
 

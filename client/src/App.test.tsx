@@ -316,3 +316,25 @@ test("the deleted-account message goes once someone signs in again", async () =>
   expect(await screen.findByLabelText("Password")).toBeInTheDocument();
   expect(screen.queryByText("Your account is deleted. An Admin can restore it.")).not.toBeInTheDocument();
 });
+
+test.each([
+  ["coming back to the front", () => document.dispatchEvent(new Event("visibilitychange"))],
+  ["focusing the window", () => window.dispatchEvent(new Event("focus"))],
+])("%s shows what another tab recorded", async (_, arrive) => {
+  const db = await openDb("test", new IDBFactory());
+  store = await Store.open(db, () => T0);
+  mount();
+  const other = await Store.open(db, () => T0);
+  await other.record({
+    entity_type: "item",
+    entity_id: "a",
+    type: "created",
+    actor_id: "u1",
+    payload: { name: "Tent" },
+  });
+  expect(store.items.a).toBeUndefined();
+
+  arrive();
+
+  await waitFor(() => expect(store.items.a).toMatchObject({ name: "Tent" }));
+});
