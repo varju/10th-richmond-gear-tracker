@@ -52,7 +52,6 @@ covers the second-tab case under deleting an unsent record.
 
 ## Review findings, smaller
 
-- On a phone, the menu link for the current screen leaves the menu open.
 - Deleting a move restores its waiting check-outs into whatever session is current, stamps the deleting user as owner,
   and appends them rather than putting them back in place. Restore only into the session the move left.
 - Categories folded shut during one search stay shut for the next (`useFolds` in `client/src/ui/folds.ts` keeps one

@@ -5,7 +5,9 @@ import type { State } from "../lib/replay";
 import { openTickets } from "../lib/repairs";
 import { outCount } from "../lib/reports";
 import { upcoming } from "../lib/reservations";
+import { navigate, useRoute } from "../lib/router";
 import type { Store } from "../lib/store";
+import { guard } from "../lib/unsaved";
 import { useShell } from "../shell";
 import { useStore } from "../useStore";
 import { RouteLink } from "./RouteLink";
@@ -14,6 +16,8 @@ interface Props {
   store: Store;
   /** "menu" is the phone's full-screen menu; "sidebar" is the desk (NFR-USE-10). */
   layout: "menu" | "sidebar";
+  /** The phone menu: closes it when a link is tapped. */
+  onClose?: () => void;
 }
 
 export interface Link {
@@ -21,9 +25,17 @@ export interface Link {
   path: string;
 }
 
-function Links({ links }: { links: Link[] }) {
+function Links({ links, onClose }: { links: Link[]; onClose?: () => void }) {
+  const route = useRoute();
+  const go = (path: string) =>
+    onClose
+      ? () => {
+          onClose();
+          navigate(path, path === route.path);
+        }
+      : undefined;
   return links.map((l) => (
-    <RouteLink key={l.path} to={l.path}>
+    <RouteLink key={l.path} to={l.path} go={go(l.path)}>
       {l.label}
     </RouteLink>
   ));
@@ -75,7 +87,7 @@ function menuLinks(state: State, admin: boolean, empty: boolean, stockCheck: boo
  * there. One list, two layouts: the phone's full-screen menu, and a sidebar
  * beside every desk screen.
  */
-export function Sections({ store, layout }: Props) {
+export function Sections({ store, layout, onClose }: Props) {
   useStore(store);
   const { signOut } = useShell();
   const state = store.state;
@@ -91,7 +103,8 @@ export function Sections({ store, layout }: Props) {
       <button
         className="link"
         type="button"
-        onClick={() => void signOut()}
+        // Saving a draft leaves unsent records, which signing out must wait for.
+        onClick={() => guard(() => void (store.pending.length === 0 && signOut()))}
         disabled={pending > 0}
         title={pending > 0 ? "Send your unsent records first" : ""}
       >
@@ -106,9 +119,9 @@ export function Sections({ store, layout }: Props) {
     const rest = links.filter((l) => l.path !== "/help");
     return (
       <nav className="links menu" aria-label="Menu">
-        <Links links={rest} />
+        <Links links={rest} onClose={onClose} />
         <div className="menu-foot">
-          {help && <Links links={[help]} />}
+          {help && <Links links={[help]} onClose={onClose} />}
           {signOutRow}
         </div>
       </nav>

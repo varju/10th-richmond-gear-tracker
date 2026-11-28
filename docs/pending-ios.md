@@ -7,6 +7,7 @@ App changes since `ios-1.0.5-525` that reach iPhones only through the next relea
 What the app does differently.
 
 - **Open in audit log**, **Add QR code** and other buttons to another screen ask before dropping unsaved changes.
-- Opening the menu with unsaved changes asks first, instead of dropping them.
+- The menu opens over unsaved changes and keeps them; a link that leaves the screen, or **Sign out**, asks first.
+- Every menu link closes the menu, and the one for the screen on show goes back to its top.
 
 ## Chores

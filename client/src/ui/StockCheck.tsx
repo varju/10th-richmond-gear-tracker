@@ -131,6 +131,7 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
   const [read, flashRead] = useFlash(READ_MS);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [covered, setCovered] = useState(false);
   const where = [state.location?.[check.location_id]?.name as string | undefined, check.sub_location]
     .filter(Boolean)
     .join(" / ");
@@ -224,6 +225,7 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
 
   return (
     <Page
+      onMenu={setCovered}
       title="Stock check"
       back="/"
       actions={
@@ -239,7 +241,8 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
         {where} · {here.length} in place
       </p>
       <div className={read ? "viewfinder read" : "viewfinder"}>
-        <video ref={setVideo} muted playsInline hidden={cameraError !== null} />
+        {/* Gone under the menu, which stops the camera. */}
+        {!covered && <video ref={setVideo} muted playsInline hidden={cameraError !== null} />}
         {!cameraError && <div ref={target} className="target" aria-hidden="true" />}
         {cameraError ? (
           <p className="scan-error" role="alert">

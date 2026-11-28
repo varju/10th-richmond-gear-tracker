@@ -195,6 +195,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
     };
   }, [video, native, ready, gone]);
 
+  const [covered, setCovered] = useState(false);
   const card = cardItem ? item(store.state, cardItem) : undefined;
   const diag = useDiagnostics(async () => {
     const js = { ...counts.current, cardOpen: cardOpen.current, cardItem, bound: bound.current };
@@ -205,6 +206,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
 
   return (
     <Page
+      onMenu={setCovered}
       title={forItem ? "Scan new code" : booked ? "Pack" : "Scan"}
       back={forItem ? `/items/${forItem}` : booked ? `/events/${booked.id}` : "/"}
       actions={
@@ -226,7 +228,8 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
           <SessionEvent store={store} />
         ))}
       <div className={read ? `viewfinder ${read}` : "viewfinder"} {...diag.press}>
-        <video ref={setVideo} muted playsInline hidden={cameraError !== null} />
+        {/* Gone under the menu, which stops the camera. */}
+        {!covered && <video ref={setVideo} muted playsInline hidden={cameraError !== null} />}
         {!cameraError && (!card || read) && <div ref={target} className="target" aria-hidden="true" />}
         {cameraError ? (
           <p className="scan-error" role="alert">

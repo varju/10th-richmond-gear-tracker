@@ -14,6 +14,8 @@ interface Props {
   children: ReactNode;
   /** Buttons for the lower half of the screen (NFR-USE-03). */
   actions?: ReactNode;
+  /** Told when the phone menu covers the body, for what must not run unseen. */
+  onMenu?: (covered: boolean) => void;
 }
 
 /**
@@ -22,12 +24,14 @@ interface Props {
  * (which also goes home), and the menu button. The desk keeps the sections in
  * its sidebar instead, so its header has neither house nor menu.
  */
-export function Page({ title, back, children, actions }: Props) {
+export function Page({ title, back, children, actions, onMenu }: Props) {
   const { store } = useShell();
   const wide = useWide();
   const route = useRoute();
   const [open, setOpen] = useState(false);
   const menu = Boolean(store) && !wide;
+  const covered = menu && open;
+  useEffect(() => onMenu?.(covered), [covered, onMenu]);
 
   // A link followed from the menu must land on that screen with the menu closed.
   const search = route.query.toString();
@@ -57,7 +61,18 @@ export function Page({ title, back, children, actions }: Props) {
         )}
         {store ? (
           <h1>
-            <RouteLink className="title" to="/">
+            <RouteLink
+              className="title"
+              to="/"
+              go={
+                open
+                  ? () => {
+                      setOpen(false);
+                      navigate("/", route.path === "/");
+                    }
+                  : undefined
+              }
+            >
               {title}
             </RouteLink>
           </h1>
@@ -84,15 +99,19 @@ export function Page({ title, back, children, actions }: Props) {
           <button
             className="corner"
             type="button"
-            onClick={() => (open ? setOpen(false) : guard(() => setOpen(true)))}
+            onClick={() => setOpen((o) => !o)}
             aria-label={open ? "Close menu" : "Menu"}
           >
             {open ? "✕" : "☰"}
           </button>
         )}
       </header>
-      <main>{menu && open ? <Sections store={store!} layout="menu" /> : children}</main>
-      {!(menu && open) && actions && <div className="actions">{actions}</div>}
+      {/* The body stays mounted behind the menu, so its drafts survive; a link that leaves asks. */}
+      <main className={covered ? "behind-menu" : undefined}>
+        {covered && <Sections store={store!} layout="menu" onClose={() => setOpen(false)} />}
+        {children}
+      </main>
+      {actions && <div className="actions">{actions}</div>}
     </>
   );
 }

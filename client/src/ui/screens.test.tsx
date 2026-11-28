@@ -716,38 +716,170 @@ test("the menu opens from any screen, and a link from it lands with the menu clo
   expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
 });
 
-test("opening the menu with a draft asks first; Keep editing keeps it, Discard opens the menu", async () => {
+test("the menu opens over a draft without asking, and closing it brings the draft back", async () => {
   await fixture();
   navigate("/settings/locations");
   mount();
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("New location"), "Dry locker");
   await user.click(screen.getByRole("button", { name: "Menu" }));
-  const dialog = screen.getByRole("alertdialog");
-  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
-  await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
   expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
-  expect(screen.getByLabelText("New location")).toHaveValue("Dry locker");
-  await user.click(screen.getByRole("button", { name: "Menu" }));
-  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard" }));
   expect(screen.getByRole("navigation", { name: "Menu" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Close menu" }));
-  expect(screen.getByLabelText("New location")).toHaveValue("");
+  expect(screen.getByLabelText("New location")).toHaveValue("Dry locker");
 });
 
-test("opening the menu with a draft and choosing Save saves it, then opens the menu", async () => {
+test.each([
+  ["Save", ["Stove", "Tarp", "Tent 1"]],
+  ["Discard", ["Stove", "Tent 1"]],
+])("a menu link over a new item asks, and %s leaves the form", async (answer, names) => {
   await fixture();
-  navigate("/settings/locations");
+  navigate("/items/new");
   mount();
   const user = userEvent.setup();
-  await user.type(screen.getByLabelText("New location"), "Dry locker");
+  await user.type(screen.getByLabelText("Name"), "Tarp");
   await user.click(screen.getByRole("button", { name: "Menu" }));
-  await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Save" }));
-  expect(await screen.findByRole("navigation", { name: "Menu" })).toBeInTheDocument();
-  await waitFor(() =>
-    expect(inv.locations(store.state).map((l) => l.name)).toEqual(["Cold locker", "Warm locker", "Dry locker"]),
+  await user.click(screen.getByRole("link", { name: "Reports" }));
+  expect(location.pathname).toBe("/items/new");
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: answer }));
+  await waitFor(() => expect(location.pathname).toBe("/reports"));
+  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  expect(unsaved.any).toBe(false);
+  expect(
+    inv
+      .items(store.state)
+      .map((i) => i.name ?? "")
+      .sort((a, b) => a.localeCompare(b)),
+  ).toEqual(names);
+});
+
+test("Keep editing over the menu leaves the menu open and the draft whole", async () => {
+  await fixture();
+  navigate("/items/new");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "Tarp");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(screen.getByRole("link", { name: "Reports" }));
+  await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep editing" }));
+  expect(screen.getByRole("navigation", { name: "Menu" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(screen.getByLabelText("Name")).toHaveValue("Tarp");
+});
+
+test("signing out from the menu asks before dropping a draft", async () => {
+  await fixture();
+  await store.pushed(
+    store.pending.map((e) => e.id),
+    [],
   );
+  navigate("/items/new");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Name"), "Tarp");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+  expect(store.meta.token).toBe("t");
+});
+
+test("the menu stops the scan camera and keeps a half-typed event", async () => {
+  await fixture();
+  webCamera(decoder.next);
+  navigate("/scan");
+  mount();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Change" }));
+  await user.keyboard("Spring camp");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  expect(document.querySelector("video")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(document.querySelector("video")).toBeInTheDocument();
+  expect(screen.getByLabelText("Event")).toHaveValue("Spring camp");
+});
+
+test("the menu link for the screen on show closes the menu and adds no step back", async () => {
+  await fixture();
+  navigate("/items");
+  mount();
+  const user = userEvent.setup();
+  const before = depth();
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(screen.getByRole("link", { name: "All items" }));
+  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+  expect(location.pathname).toBe("/items");
+  expect(depth()).toBe(before);
+});
+
+test("the title on Home closes the menu", async () => {
+  await fixture();
+  navigate("/");
+  mount();
+  const user = userEvent.setup();
+  const before = depth();
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(screen.getByRole("link", { name: "Gear Tracker" }));
+  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+  expect(depth()).toBe(before);
+});
+
+test("the Help link on a Help section closes the menu and drops the fragment", async () => {
+  await fixture();
+  navigate("/help#check-gear-out");
+  mount();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(within(screen.getByRole("navigation", { name: "Menu" })).getByRole("link", { name: "Help" }));
+  expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+  expect(location.pathname).toBe("/help");
+  expect(location.hash).toBe("");
+});
+
+test("a name half typed in an item's actions survives the menu", async () => {
+  const f = await fixture();
+  await checkOut(store, f.t1);
+  navigate(`/items/${f.t1}`);
+  mount();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /^Send home with/ }));
+  const field = () => screen.getByLabelText("Taken home by");
+  await user.type(field(), "Sam");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(field()).toHaveValue("Sam");
+});
+
+test("a problem half typed on the scan card survives the menu, which still stops the camera", async () => {
+  const f = await fixture();
+  await printCodes(store, ["ABCDEFGH23"]);
+  await act.bindCode(store, "ABCDEFGH23", f.t1);
+  const read = webCamera(decoder.next);
+  navigate("/scan");
+  mount();
+  const user = userEvent.setup();
+  await read("ABCDEFGH23");
+  await user.click(await screen.findByRole("button", { name: "Report a problem" }));
+  await user.type(screen.getByLabelText("Problem"), "zipper broken");
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  expect(document.querySelector("video")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(document.querySelector("video")).toBeInTheDocument();
+  expect(screen.getByLabelText("Problem")).toHaveValue("zipper broken");
+});
+
+test("the menu stops the stock check camera", async () => {
+  const f = await fixture();
+  await store.setMeta({ stock_check: { location_id: f.cold, seen: [], started_at: T0 } });
+  webCamera(decoder.next);
+  navigate("/stock-check");
+  mount();
+  const user = userEvent.setup();
+  expect(document.querySelector("video")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Menu" }));
+  expect(document.querySelector("video")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(document.querySelector("video")).toBeInTheDocument();
 });
 
 test("the phone header has a house that goes home, on every screen but Home", async () => {
@@ -850,9 +982,11 @@ test("the search box sits in main, and the menu takes over the screen while open
   expect(menu.getByRole("link", { name: "Settings" })).toBeInTheDocument();
   expect(menu.getByRole("link", { name: "Help" })).toBeInTheDocument();
   expect(menu.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
-  expect(screen.queryByRole("link", { name: "Scan" })).not.toBeInTheDocument();
+  // The test DOM loads no stylesheet, so the class that hides the body stands for it.
+  expect(screen.getByRole("main")).toHaveClass("behind-menu");
 
   await user.click(screen.getByRole("button", { name: "Close menu" }));
+  expect(screen.getByRole("main")).not.toHaveClass("behind-menu");
   expect(screen.getByRole("link", { name: "Scan" })).toBeInTheDocument();
 });
 

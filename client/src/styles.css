@@ -261,10 +261,15 @@ a:where(.btn).home + button.back {
   left: 52px;
 }
 
+main.behind-menu > :not(nav.menu),
+main.behind-menu + .actions {
+  display: none !important;
+}
+
 /* --- scanning and codes ------------------------------------------------------------- */
 
 /* The camera fills the body; the actions stay at the thumb. */
-main:has(> .viewfinder) {
+main:has(> .viewfinder):not(.behind-menu) {
   display: flex;
   padding: 0;
 }
@@ -864,7 +869,7 @@ a:where(.btn).minor {
 }
 
 /* The mode switch and session row sit above the camera; the camera still fills the rest. */
-main:has(> .viewfinder) {
+main:has(> .viewfinder):not(.behind-menu) {
   flex-direction: column;
 }
 
