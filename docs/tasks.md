@@ -54,8 +54,6 @@ covers the second-tab case under deleting an unsent record.
 
 - Deleting a move restores its waiting check-outs into whatever session is current, stamps the deleting user as owner,
   and appends them rather than putting them back in place. Restore only into the session the move left.
-- Categories folded shut during one search stay shut for the next (`useFolds` in `client/src/ui/folds.ts` keeps one
-  narrowed set per history entry). Key it by query and filter.
 - `allowsBackForwardNavigationGestures` in `ios/App/App/MainViewController.swift` also allows a swipe forward from the
   right edge. Use an edge-pan recognizer that calls `history.back()` if that is unwanted.
 - Swipe back flickers on while a draft is unsaved: `useUnsaved` unregisters then registers, and

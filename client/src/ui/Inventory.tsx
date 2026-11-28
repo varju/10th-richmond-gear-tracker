@@ -56,7 +56,12 @@ export function Inventory({ store }: Props) {
       ) : (
         <>
           <Filters store={store} filter={filter} onChange={(f) => show(query, f)} />
-          <ItemList store={store} list={list} showUnits={Boolean(filter.needs)} narrowed={isLooking(query, filter)} />
+          <ItemList
+            store={store}
+            list={list}
+            showUnits={Boolean(filter.needs)}
+            look={isLooking(query, filter) ? { query, filter } : undefined}
+          />
         </>
       )}
     </Page>

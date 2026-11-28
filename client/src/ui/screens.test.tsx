@@ -824,6 +824,24 @@ test("the title on Home closes the menu", async () => {
   expect(depth()).toBe(before);
 });
 
+test("a category shut during a search on Home is open for the next search, after the search was cleared", async () => {
+  const f = await fixture();
+  const camp = await act.createCategory(store, "Camp kitchen");
+  await act.updateItem(store, f.stove, { category_ids: [camp] });
+  navigate("/");
+  mount();
+  const user = userEvent.setup();
+  const search = () => screen.getByLabelText("Search");
+  const kitchen = () => screen.getByText("Camp kitchen").closest("details")!;
+
+  await user.type(search(), "st");
+  await user.click(screen.getByText("Camp kitchen"));
+  await waitFor(() => expect(kitchen()).not.toHaveAttribute("open"));
+  await user.clear(search());
+  await user.type(search(), "stove");
+  expect(kitchen()).toHaveAttribute("open");
+});
+
 test("the Help link on a Help section closes the menu and drops the fragment", async () => {
   await fixture();
   navigate("/help#check-gear-out");

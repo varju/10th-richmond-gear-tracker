@@ -119,7 +119,7 @@ export function ItemTable({ store }: { store: Store }) {
   const effective: Sort = !showCategory && sort.key === "category" ? { key: "name", up: true } : sort;
   // A search or filter is looking for units, so it opens every generic it shows. Retired swaps the list; it does not narrow it.
   const narrowed = isLooking(query, filter);
-  const { folds, setFolds } = useFolds(narrowed);
+  const { folds, setFolds } = useFolds(narrowed ? { query, filter } : undefined);
   const unitFolds = folds("folds");
   // By category id ("" for none); categories start open.
   const categoryFolds = folds("categoryFolds");

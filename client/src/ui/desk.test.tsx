@@ -1,7 +1,7 @@
 import { act as reactAct, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
-import { beforeEach, expect, test } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 import * as act from "../lib/actions";
 import { createApi, type ServerEvent } from "../lib/api";
@@ -544,6 +544,48 @@ test("grouping by category puts rows under folding headings (FR-INV-74)", async 
   await user.click(screen.getByRole("checkbox", { name: "Group by category" }));
   expect(location.search).not.toContain("group");
   expect(screen.getByRole("columnheader", { name: /^Category/ })).toBeInTheDocument();
+});
+
+test("a category shut during a search stays shut while it is refined, and is open for another search", async () => {
+  await categorised();
+  navigate("/items?group=category");
+  mount();
+  const user = userEvent.setup();
+  const fold = () => screen.getByRole("button", { name: "Category Camp kitchen" });
+  const search = () => screen.getByLabelText("Search");
+
+  await user.type(search(), "tent");
+  await user.click(fold());
+  expect(fold()).toHaveAttribute("aria-expanded", "false");
+  await user.type(search(), "{Backspace}");
+  expect(fold()).toHaveAttribute("aria-expanded", "false");
+  await user.type(search(), "t");
+  expect(fold()).toHaveAttribute("aria-expanded", "false");
+
+  reactAct(() => navigate("/items?group=category&q=stove", true));
+  expect(fold()).toHaveAttribute("aria-expanded", "true");
+  reactAct(() => navigate("/items?group=category&q=tent", true));
+  expect(fold()).toHaveAttribute("aria-expanded", "true");
+
+  await user.click(fold());
+  expect(fold()).toHaveAttribute("aria-expanded", "false");
+  await user.clear(search());
+  expect(fold()).toHaveAttribute("aria-expanded", "true");
+  await user.type(search(), "tent");
+  expect(fold()).toHaveAttribute("aria-expanded", "true");
+});
+
+test("refining a search adds no history write for the folds", async () => {
+  await categorised();
+  navigate("/items");
+  mount();
+  const user = userEvent.setup();
+  const spy = vi.spyOn(history, "replaceState");
+  await user.type(screen.getByLabelText("Search"), "tent");
+  const runs = new Set(spy.mock.calls.map((c) => (c[0] as { screen?: { foldRun?: unknown } })?.screen?.foldRun));
+  runs.delete(undefined);
+  spy.mockRestore();
+  expect(runs.size).toBe(1);
 });
 
 test("Option-click on a fold sets every fold of its kind (FR-INV-75)", async () => {

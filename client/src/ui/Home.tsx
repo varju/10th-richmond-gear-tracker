@@ -5,6 +5,7 @@ import { navigate, useRoute } from "../lib/router";
 import type { Store } from "../lib/store";
 import { useShell } from "../shell";
 import { useStore } from "../useStore";
+import { useFolds } from "./folds";
 import { ItemList } from "./ItemList";
 import { Page } from "./Page";
 import { datesLabel } from "./Reservations";
@@ -28,6 +29,8 @@ export function Home({ store }: { store: Store }) {
   const show = (text: string) => navigate(withQuery("/", filterParams(text, {})), true);
 
   const list = query ? rows(store.state, { query }) : [];
+  // The list unmounts when the search clears; this sees it end, so the next search starts with its folds open.
+  useFolds(query ? { query, filter: {} } : undefined);
   const packing = dueToPack(store.state, todayIso(now()));
 
   return (
@@ -68,7 +71,7 @@ export function Home({ store }: { store: Store }) {
         list.length === 0 ? (
           <p>Nothing matches.</p>
         ) : (
-          <ItemList store={store} list={list} narrowed />
+          <ItemList store={store} list={list} look={{ query, filter: {} }} />
         )
       ) : (
         <p className="muted">

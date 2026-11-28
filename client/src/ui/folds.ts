@@ -1,18 +1,56 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { Filter } from "../lib/inventory";
 import { entryState, setEntryState } from "../lib/router";
+
+/** What a narrowed list shows. */
+export interface Look {
+  query: string;
+  filter: Filter;
+}
+
+/** Whether one look refines the other: the same filter, and one query starts the other. */
+export function refines(a: Look, b: Look): boolean {
+  if (JSON.stringify(a.filter) !== JSON.stringify(b.filter)) return false;
+  const x = a.query.trim().toLowerCase();
+  const y = b.query.trim().toLowerCase();
+  return x.startsWith(y) || y.startsWith(x);
+}
+
+/** The look that started the run, and which run of refining searches it belongs to. */
+type Seen = { look?: string; run: number };
+type Stored = { all?: Record<string, boolean>; narrowed?: { run: number; folds: Record<string, boolean> } };
 
 /**
  * Folds opened or shut by hand, kept with the history entry so Back brings them back.
- * One set while browsing, another while a search or filter narrows the list.
+ * One set while browsing; while narrowed, one set per run of searches that refine each other.
  */
-export function useFolds(narrowed: boolean) {
+export function useFolds(look?: Look) {
   const [, refold] = useState(0);
-  const looking = narrowed ? "narrowed" : "all";
-  const folds = (key: string) =>
-    ((entryState(key) as Record<string, Record<string, boolean>> | undefined) ?? {})[looking] ?? {};
+  const id = look === undefined ? undefined : JSON.stringify(look);
+  const seen = entryState("foldRun") as Seen | undefined;
+  const last = seen?.look === undefined ? undefined : (JSON.parse(seen.look) as Look);
+  const base = seen?.run ?? 0;
+  const run = look === undefined || (last !== undefined && refines(last, look)) ? base : base + 1;
+  useEffect(() => {
+    // Written only when a run starts or ends, not per keystroke: each write is a history replaceState.
+    if ((seen?.run ?? 0) !== run || (seen?.look === undefined) !== (id === undefined)) {
+      setEntryState("foldRun", { look: id, run } satisfies Seen);
+    }
+  }, [id, run, seen]);
+
+  const stored = (key: string) => (entryState(key) ?? {}) as Stored;
+  const current = (s: Stored) => (s.narrowed?.run === run ? s.narrowed.folds : {});
+  const folds = (key: string): Record<string, boolean> =>
+    look === undefined ? stored(key).all ?? {} : current(stored(key));
   const setFolds = (key: string, ids: string[], value: boolean) => {
-    const all = (entryState(key) ?? {}) as Record<string, Record<string, boolean>>;
-    setEntryState(key, { ...all, [looking]: { ...all[looking], ...Object.fromEntries(ids.map((id) => [id, value])) } });
+    const s = stored(key);
+    const set = Object.fromEntries(ids.map((i) => [i, value]));
+    setEntryState(
+      key,
+      look === undefined
+        ? { ...s, all: { ...s.all, ...set } }
+        : { ...s, narrowed: { run, folds: { ...current(s), ...set } } },
+    );
     refold((n) => n + 1);
   };
   return { folds, setFolds };

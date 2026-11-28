@@ -1,7 +1,7 @@
 import { byCategory, categories, displayName, homeLabel, type Row } from "../lib/inventory";
 import { openRepairs } from "../lib/repairs";
 import type { Store } from "../lib/store";
-import { useFolds } from "./folds";
+import { type Look, useFolds } from "./folds";
 import { countsLabel, leftNote, statusLabel } from "./labels";
 import { RouteLink } from "./RouteLink";
 
@@ -10,21 +10,22 @@ import { RouteLink } from "./RouteLink";
  * screen shows it for a search, `/items` shows all of it. Grouped under a
  * category heading once the group has any (FR-SET-07); a flat list otherwise.
  * Each heading is a fold, so a locker looking for one category can collapse
- * the rest. Folds come back on Back; a search or filter opens them all again.
+ * the rest. Folds come back on Back, and stay while a search is refined; another search or filter opens them all again.
  */
 export function ItemList({
   store,
   list,
   showUnits,
-  narrowed,
+  look,
 }: {
   store: Store;
   list: Row[];
   showUnits?: boolean;
-  narrowed: boolean;
+  /** The search and filter narrowing the list; none while browsing all. */
+  look?: Look;
 }) {
   const state = store.state;
-  const { folds, setFolds } = useFolds(narrowed);
+  const { folds, setFolds } = useFolds(look);
   const categoryFolds = folds("categoryFolds");
   if (categories(state).length === 0) {
     return (
