@@ -131,15 +131,6 @@ Code: [Creation validation, field-change validation](../src/gear_tracker/events.
 [category reader](../client/src/lib/inventory.ts), [CSV export and import](../src/gear_tracker/inventory_csv.py),
 [entity fields](../src/gear_tracker/views.py).
 
-## A revoked join link can still make an account
-
-`join` checks the link, then waits to hash the password, and does not check it again. A link revoked in between still
-makes the account.
-
-**Considered:** hash first, then check the link and create the account, password and session in one transaction.
-
-Code: [`join`](../src/gear_tracker/accounts.py).
-
 ## A refused email change keeps the new name
 
 Saving a new name with an email another account uses reports an error, but the name change is already logged and syncs.

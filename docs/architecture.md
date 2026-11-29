@@ -934,7 +934,8 @@ like the found-report limits (NFR-SEC-18). At most three argon2 calls run at onc
 
 Invite and reset links are one-time tokens (FR-USR-12). They die after seven days unused; sessions do not expire, links
 do. A new email or a deactivation ends unused links. A deactivation or demotion also ends the unused invite and reset
-links that Admin made, but not their join links. A new password from a link revokes the sessions the old one opened.
+links that Admin made, but not their join links. A new password from a link revokes the sessions the old one opened. A
+join already under way when its link is revoked still makes the account.
 
 Deleting your own account (`POST /me/deactivate`, FR-USR-25) is the same deactivation an Admin does, with the person as
 the actor. It also revokes the calling session at once. Their other devices keep the final push of FR-OFF-06, then sign
