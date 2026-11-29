@@ -121,22 +121,15 @@ types. Item creation validates a handful of pool and weight fields, category cre
 field changes accept arbitrary values. Those records reach every device, where code such as the category sort calls
 string methods directly.
 
+CSV export and import share the gap. A non-text name stops the export, other non-text values come back from an unedited
+file as changes or errors, a payload `id` key replaces the item's real ID, and a unit number of 0 exports blank.
+
 **Considered:** validate known fields by entity and event type before append while keeping the permission to carry
 unknown fields for compatibility.
 
 Code: [Creation validation, field-change validation](../src/gear_tracker/events.py),
-[category reader](../client/src/lib/inventory.ts).
-
-## Exported unit numbers skip formula escaping
-
-Unit numbers are free text, but the CSV exporter writes them directly while escaping other text fields. A formula-like
-unit label can therefore be interpreted as a formula when someone opens the inventory export in a spreadsheet.
-
-**Considered:** apply the existing cell-escaping policy to free-text unit numbers and verify that export and import
-round-trip the literal value.
-
-Code: [CSV escaping and row, unescaped number](../src/gear_tracker/inventory_csv.py),
-[unit number input](../client/src/ui/ItemPage.tsx).
+[category reader](../client/src/lib/inventory.ts), [CSV export and import](../src/gear_tracker/inventory_csv.py),
+[entity fields](../src/gear_tracker/views.py).
 
 ## A deactivated Admin's links for others still work
 

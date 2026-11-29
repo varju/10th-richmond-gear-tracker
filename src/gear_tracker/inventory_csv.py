@@ -70,13 +70,14 @@ A stored name starting with one, opened by an Admin, would run as code."""
 
 
 def _safe(text: str) -> str:
-    """`text`, with a leading quote added if it would otherwise be read as a formula."""
-    return f"'{text}" if text.startswith(INJECTION_PREFIXES) else text
+    """`text`, with a leading quote added if it would otherwise be read as a formula.
+    Text already quoted that way gets another, so `_unsafe` gives it back."""
+    return f"'{text}" if text.lstrip("'").startswith(INJECTION_PREFIXES) else text
 
 
 def _unsafe(text: str) -> str:
     """Undo `_safe`: drop a leading quote that exists only to defuse the character after it."""
-    if len(text) >= 2 and text[0] == "'" and text[1] in INJECTION_PREFIXES:
+    if text.startswith("'") and text.lstrip("'").startswith(INJECTION_PREFIXES):
         return text[1:]
     return text
 
@@ -95,7 +96,7 @@ def export(state: State) -> str:
     writer = csv.writer(buf)
     writer.writerow(COLUMNS)
     for it in _ordered(state):
-        writer.writerow(_row(state, it))
+        writer.writerow([_safe(str(cell)) for cell in _row(state, it)])
     return BOM + buf.getvalue()
 
 
@@ -121,21 +122,21 @@ def _row(state: State, it: dict[str, Any]) -> list[str]:
     return [
         it["id"],
         kind,
-        "" if is_unit else _safe(it.get("name") or ""),
-        _safe((parent or {}).get("name") or "") if is_unit else "",
-        (it.get("number") or "") if is_unit else "",
-        _safe(it.get("nickname") or "") if is_unit else "",
-        "" if is_unit else _safe("; ".join(views.category_name(state, cid) for cid in views.categories_of(state, it))),
-        _safe(views.location_name(state, it.get("home_location_id"))),
-        _safe(it.get("sub_location") or ""),
-        _safe(views.user_name(state, it.get("home_user_id"))),
-        _safe(it.get("description") or ""),
+        "" if is_unit else (it.get("name") or ""),
+        ((parent or {}).get("name") or "") if is_unit else "",
+        _number(it) if is_unit else "",
+        (it.get("nickname") or "") if is_unit else "",
+        "" if is_unit else "; ".join(views.category_name(state, cid) for cid in views.categories_of(state, it)),
+        views.location_name(state, it.get("home_location_id")),
+        it.get("sub_location") or "",
+        views.user_name(state, it.get("home_user_id")),
+        it.get("description") or "",
         purchased or "",
         purchased_from or "",
         "yes" if it.get("retired") else "",
         _code_for(state, it["id"]) or "",
         status,
-        _safe(views.user_name(state, it.get("holder_id"))) if status == "out" else "",
+        views.user_name(state, it.get("holder_id")) if status == "out" else "",
         "" if counts is None else str(counts["owned"]),
         "" if counts is None else str(counts["in"]),
         "" if counts is None else str(sum(o["count"] for o in counts["out"])),
