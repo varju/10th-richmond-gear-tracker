@@ -314,6 +314,7 @@ Reachable by scanning a label or following a link, with no sign-in.
 | FR-USR-22 | Must     | An Admin cannot drop their own role. Another Admin does it, or the command line (FR-USR-13) does when no Admin is left.                                                                                                                         |
 | FR-USR-23 | Must     | An Admin cannot deactivate their own account from the Users list. Another Admin does it, or they delete it themself (FR-USR-25).                                                                                                                |
 | FR-USR-25 | Must     | Anyone signed in can delete their own account from Settings, after one confirm. This deactivates it, the same as an Admin does (FR-USR-03, FR-USR-06).                                                                                          |
+| FR-USR-38 | Must     | Deactivating or demoting an Admin ends the unused invite and reset links they made.                                                                                                                                                             |
 | FR-USR-09 | Should   | An Admin can open the audit log narrowed to one item (FR-USR-37) from that item's detail page.                                                                                                                                                  |
 | FR-USR-14 | Should   | An Admin can revoke one device without deactivating its account, for a phone that was lost or sold.                                                                                                                                             |
 | FR-USR-15 | Should   | The server mails invite and reset links itself, from one SMTP account an Admin fills in. Optional: a group that sets none up pays for no mail service (NFR-DEP-04).                                                                             |
@@ -338,6 +339,7 @@ Reachable by scanning a label or following a link, with no sign-in.
 | FR-USR-24 | Could    | An Admin can read the whole audit log on one screen, filtered by event type, user, and date range. It reads from the server, so it needs signal.                                                                                                |
 | FR-USR-36 | Could    | The audit log's person filter (FR-USR-24) lists only people with an entry in the log.                                                                                                                                                           |
 | FR-USR-11 | Won't    | Withdrawn: shared-device mode. Personal phones only.                                                                                                                                                                                            |
+| FR-USR-39 | Won't    | Deactivating or demoting an Admin revokes their standing join links. A room shares each one and it makes only Users; an Admin revokes it by hand.                                                                                               |
 
 ## 9. Reports and data (RPT)
 

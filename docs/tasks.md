@@ -131,16 +131,6 @@ Code: [Creation validation, field-change validation](../src/gear_tracker/events.
 [category reader](../client/src/lib/inventory.ts), [CSV export and import](../src/gear_tracker/inventory_csv.py),
 [entity fields](../src/gear_tracker/views.py).
 
-## A deactivated Admin's links for others still work
-
-Deactivation ends only the links for that account. The Admin's standing join links stay live, and so do invite and reset
-links they made for other people. They could use one to make a new account or take over another.
-
-**Considered:** revoke their join links on deactivation. Invite and reset links record no issuer, so ending those needs
-a new column.
-
-Code: [Join, deactivation](../src/gear_tracker/accounts.py), [links table](../migrations/0005_accounts.sql).
-
 ## A revoked join link can still make an account
 
 `join` checks the link, then waits to hash the password, and does not check it again. A link revoked in between still

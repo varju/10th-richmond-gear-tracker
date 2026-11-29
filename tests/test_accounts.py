@@ -286,6 +286,41 @@ def test_links_do_not_come_back_with_reactivation(db, admin):
 
 
 @pytest.mark.parametrize(
+    "end",
+    [
+        lambda db, admin, user_id: accounts.deactivate(db, admin, user_id, now=T0),
+        lambda db, admin, user_id: accounts.set_role(db, admin, user_id, "user", now=T0),
+    ],
+    ids=["deactivated", "demoted"],
+)
+def test_an_ex_admins_links_for_others_end(db, admin, end):
+    """FR-USR-38."""
+    cal_id, token = invite(db, admin, name="Cal", email="cal@example.org", role="admin")
+    join(db, token)
+    cal = Principal(user_id=cal_id, device_id="server", active=True, role="admin")
+    _, invited = invite(db, cal)
+    reset = accounts.reset_link(db, cal, admin.user_id, now=T0)
+    _, others = invite(db, admin, name="Dee", email="dee@example.org")
+    at_server = accounts.issue_reset_link(db, admin.user_id, now=T0)
+    room = accounts.create_join_link(db, cal, accounts.CreateJoinLink(), now=T0)
+
+    end(db, admin, cal_id)
+
+    for token in (invited, reset):
+        with pytest.raises(Unauthorized, match="not valid"):
+            join(db, token)
+    join(db, others, device="phone-d")
+    join(db, at_server, device="phone-a")
+    accounts.join(
+        db,
+        accounts.Join(
+            link=room["token"], name="Eve", email="eve@example.org", password="battery staple", device_id="e"
+        ),
+        now=T0,
+    )
+
+
+@pytest.mark.parametrize(
     ("end", "error"),
     [
         (lambda db, admin, user_id, token: accounts.sign_out(db, token, now=T0), Unauthorized),

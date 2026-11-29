@@ -298,11 +298,11 @@ def _change(conn: sqlite3.Connection, actor_id: str, user_id: str, field: str, v
     )
 
 
-def _issue_link(conn: sqlite3.Connection, user_id: str, kind: str, now: int) -> str:
+def _issue_link(conn: sqlite3.Connection, user_id: str, kind: str, now: int, issued_by: str | None) -> str:
     token = _new_token()
     conn.execute(
-        "INSERT INTO links (token_hash, user_id, kind, created_at) VALUES (?, ?, ?, ?)",
-        (_hash_token(token), user_id, kind, now),
+        "INSERT INTO links (token_hash, user_id, kind, created_at, issued_by) VALUES (?, ?, ?, ?, ?)",
+        (_hash_token(token), user_id, kind, now, issued_by),
     )
     return token
 
@@ -310,6 +310,11 @@ def _issue_link(conn: sqlite3.Connection, user_id: str, kind: str, now: int) -> 
 def _drop_links(conn: sqlite3.Connection, user_id: str) -> None:
     """Deleted, not marked used: a used link says it worked once."""
     conn.execute("DELETE FROM links WHERE user_id = ? AND used_at IS NULL", (user_id,))
+
+
+def _drop_links_issued_by(conn: sqlite3.Connection, user_id: str) -> None:
+    """FR-USR-38."""
+    conn.execute("DELETE FROM links WHERE issued_by = ? AND used_at IS NULL", (user_id,))
 
 
 def _open_session(
@@ -735,22 +740,24 @@ def invite(conn: sqlite3.Connection, who: Principal, body: Invite, now: int | No
     _require_admin(who)
     now = now_ms() if now is None else now
     user_id = _create_user(conn, who.user_id, body.name, body.email, body.role, now)
-    return user_id, _issue_link(conn, user_id, "invite", now)
+    return user_id, _issue_link(conn, user_id, "invite", now, who.user_id)
 
 
 def reset_link(conn: sqlite3.Connection, who: Principal, user_id: str, now: int | None = None) -> str:
     _require_admin(who)
-    return issue_reset_link(conn, user_id, now)
+    return issue_reset_link(conn, user_id, now, issued_by=who.user_id)
 
 
-def issue_reset_link(conn: sqlite3.Connection, user_id: str, now: int | None = None) -> str:
+def issue_reset_link(
+    conn: sqlite3.Connection, user_id: str, now: int | None = None, issued_by: str | None = None
+) -> str:
     """No role check: for `reset_link`, and the command line, where the keyboard is the credential."""
     now = now_ms() if now is None else now
 
     def work() -> str:
         if not get_user(conn, user_id)["active"]:
             raise Conflict("reactivate the account first")
-        return _issue_link(conn, user_id, "reset", now)
+        return _issue_link(conn, user_id, "reset", now, issued_by)
 
     return _immediate(conn, work)
 
@@ -886,6 +893,7 @@ def set_role(conn: sqlite3.Connection, who: Principal, user_id: str, role: Role,
         try:
             _guard_last_admin(conn, user_id)
             _change(conn, who.user_id, user_id, "role", role, now)
+            _drop_links_issued_by(conn, user_id)
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -947,6 +955,7 @@ def _deactivate(
         _guard_last_admin(conn, user_id, last_admin)
         _change(conn, actor_id, user_id, "active", False, now)
         _drop_links(conn, user_id)
+        _drop_links_issued_by(conn, user_id)
         conn.execute(
             "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL"
             " AND (token_hash = ? OR substr(device_id, 1, ?) = ?)",
