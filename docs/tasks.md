@@ -423,6 +423,15 @@ falls back to its generic's), shown on the scan card, the item page and the list
 
 **Deferred because:** photos are online only (FR-INV-11), so a photo at check-out in a locker would mostly fail to load.
 
+## Turn unused units into a counted stack
+
+A name saved with labelled units can become a counted stack only once every unit is gone, which takes an Admin deleting
+them one by one. Nothing on the page says why **Make this a counted stack…** is missing.
+
+**Considered:** offer it when every unit is untouched (checked in, with no code, history, tickets, notes or photos). The
+count defaults to the number of units, the units drop off the lists, and anyone may do it. Otherwise the page says what
+blocks it. Needs FR-INV-40 reworded, the `make_pool` tool and the guide.
+
 ## Drop the workbox-build glob override
 
 `client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build depends
