@@ -332,6 +332,66 @@ before any gear shows.
 
 **Deferred because:** wants a design review first. Not urgent.
 
+## Open an item from an unsent record
+
+The rows on **Unsent records** are plain text. Offline, someone checking their queue should be able to tap a record and
+get to that item's view.
+
+- Link each row with a known item to `/items/{id}`. The `item` that [`entries`](../client/src/lib/audit.ts) already
+  returns covers items, tickets, found reports, codes and gear-list changes.
+- A row with no item stays plain text.
+- It must work with no network.
+- Reword FR-OFF-15, and update the guide if it describes the page. This reaches iPhones, so add it to
+  `docs/pending-ios.md`.
+
+Code: [`SettingsUnsent`](../client/src/ui/SettingsUnsent.tsx).
+
+## Keep the last scanned item in reach
+
+On the scanner, the confirmation after a move ("Checked out · Tent 1") goes after 4 seconds and cannot be tapped.
+
+- Keep it up for 8 seconds on the scanner. The item page stays at 4.
+- Tapping it opens that item's view. This includes a check-out ticked off a reservation's list. It must work with no
+  network.
+- The next card opening still clears it.
+- Reword FR-OUT-53, and update the guide if it describes the confirmation. This reaches iPhones, so add it to
+  `docs/pending-ios.md`.
+
+Code: [`Scan`](../client/src/ui/Scan.tsx), `MOVED_MS` in [`MoveActions`](../client/src/ui/MoveActions.tsx).
+
+## Reload the audit log when back online
+
+Offline, **Audit log** says it needs a connection and stays that way after the signal returns, until a filter changes or
+the screen is reopened.
+
+- While the screen is showing that error, load again when the device comes back online, keeping the filters.
+- The browser's `online` event can fire before the server is reachable, or not at all if only the server was down. Also
+  retry when a sync succeeds.
+- A failed **Show more** retries that page and keeps the rows already shown.
+- Add a requirement beside FR-USR-24. This reaches iPhones, so add it to `docs/pending-ios.md`.
+
+Code: [`Audit`](../client/src/ui/Audit.tsx).
+
+## One search screen for Home and All items
+
+Searching from Home gives results that differ slightly from **All items**, and has no filters. Both should be the same
+search.
+
+- Once there is text in Home's search box, show what **All items** shows: the count, the filters and the list, including
+  its rules for opening units.
+- Share the component rather than copying it.
+- Proposed: render it in place on Home, so the search box keeps focus and the iPhone keyboard stays up. Moving to
+  `/items` on the first keystroke risks both.
+- Keep the filters in the URL, so back restores them. A filter still set after the text is cleared should keep the list
+  up.
+- Home with no search stays as it is, and its search box stays first. FR-INV-76 still opens it focused.
+- Check whether the desk layout's home screen is affected.
+- Add a requirement. Update the Scouter guide's search section. This reaches iPhones, so add it to
+  `docs/pending-ios.md`.
+
+Code: [`Home`](../client/src/ui/Home.tsx), [`Inventory`](../client/src/ui/Inventory.tsx),
+[`Filters`](../client/src/ui/Filters.tsx).
+
 ## Send iPads to the app
 
 Once the App Store has an iPad build, offer it to iPads as to iPhones (NFR-DEP-12). Not before: an iPad sent to the
