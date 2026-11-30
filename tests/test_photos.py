@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from gear_tracker.app import create_app
 from gear_tracker.db import open_db
-from gear_tracker.events import append
+from gear_tracker.events import append, append_server
 from gear_tracker.photos import MAX_BYTES as PHOTO_MAX_BYTES
 from tests.factories import T0, incoming
 from tests.test_app import as_alice, authenticate
@@ -90,6 +90,35 @@ def test_a_retry_writes_nothing_twice(client, db_path):
     assert put(client, body=b"different bytes").status_code == 200
     assert (db_path.parent / "photos" / f"{PHOTO}.jpg").read_bytes() == JPEG
     assert len(photos_of(client, "item", "tent-1")) == 1
+
+
+@pytest.mark.parametrize("content_type", ["image/jpeg", "image/png"])
+def test_an_id_used_on_another_record_is_refused(client, db_path, content_type):
+    put(client)
+    got = put(client, entity="repair/rep-1", body=b"different bytes", content_type=content_type)
+    assert got.status_code == 400
+    assert got.json()["message"] == "this photo id is already used"
+    assert [f.name for f in (db_path.parent / "photos").iterdir()] == [f"{PHOTO}.jpg"]
+    assert (db_path.parent / "photos" / f"{PHOTO}.jpg").read_bytes() == JPEG
+    assert photos_of(client, "repair", "rep-1") == []
+
+
+def test_a_removed_photo_keeps_its_id(client, db_path):
+    put(client)
+    with open_db(db_path) as conn:
+        append_server(conn, "alice", "item", "tent-1", "photo_removed", {"photo_id": PHOTO})
+    assert put(client, body=b"different bytes").status_code == 200
+    assert (db_path.parent / "photos" / f"{PHOTO}.jpg").read_bytes() == JPEG
+    assert photos_of(client, "item", "tent-1") == []
+    assert put(client, entity="repair/rep-1").status_code == 400
+
+
+def test_a_file_left_by_a_failed_save_is_replaced(client, db_path):
+    store = db_path.parent / "photos"
+    store.mkdir()
+    (store / f"{PHOTO}.jpg").write_bytes(b"orphan")
+    assert put(client, content_type="image/png").status_code == 200
+    assert [f.name for f in store.iterdir()] == [f"{PHOTO}.png"]
 
 
 def test_what_is_refused(client):

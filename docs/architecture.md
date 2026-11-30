@@ -303,9 +303,10 @@ its own IndexedDB store, outside the event log and outside the snapshot. At the 
 it `PUT`s the bytes under that id. The server writes the file, then appends `photo_added` itself, with the uploader as
 actor; a device may not push that event, because a record of a file the server does not have is a broken link. The event
 comes back through pull like any other, so every phone knows the photo exists and can fetch it when online. The id being
-the device's makes a retry after a dropped connection idempotent: the server sees the id already on the entity and
-writes nothing. Removing a photo is `photo_removed` from the device. The file stays on disk. The log is append-only, the
-event says the photo is no longer shown, and a volunteer who wants the disk back can compare the directory with the log.
+the device's makes a retry after a dropped connection idempotent: the server sees the upload already on the log and
+writes nothing. The id names the file, so one used on any other record is refused, even after the photo is removed.
+Removing a photo is `photo_removed` from the device. The file stays on disk. The log is append-only, the event says the
+photo is no longer shown, and a volunteer who wants the disk back can compare the directory with the log.
 
 `<img src>` cannot carry the bearer token, so the app fetches the bytes and shows them from memory. The service worker
 never answers a `/photos` request, and the server sends `Cache-Control: no-store`.

@@ -190,17 +190,6 @@ dismissal.
 
 Code: [Photo queue, upload refusal](../client/src/lib/photos.ts), [waiting indicator](../client/src/ui/Photos.tsx).
 
-## Photo IDs collide on disk
-
-Upload idempotency checks the target entity's current photo list, but all items and tickets write to the same directory
-keyed by photo ID and extension. Reuse of an ID on another entity can replace existing bytes or create two files that
-the read path cannot distinguish. Reusing an ID after a removal also bypasses the current-list test.
-
-**Considered:** keep a global, durable association between photo ID, owner entity, and content type, and make file
-publication safe across retries.
-
-Code: [File lookup and save, per-entity duplicate check](../src/gear_tracker/photos.py).
-
 ## A time-zone recurrence aborts calendar refresh
 
 The recurrence parser builds a new `DTSTART` line from the encoded value and drops its `TZID` parameter. It then

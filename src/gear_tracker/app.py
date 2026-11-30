@@ -790,8 +790,8 @@ def create_app(
     ) -> dict[str, Any]:
         """A device sends the bytes with an id it made; the server keeps the file and records the event (FR-INV-11).
 
-        Idempotent on the id, like push: a retry after a dropped connection finds the photo
-        already on the entity and writes nothing.
+        Idempotent on the id, like push: a retry after a dropped connection finds the upload
+        already on the log and writes nothing.
         """
         if not who.active:
             raise Deactivated("this account has been deactivated")
