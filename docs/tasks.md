@@ -392,6 +392,22 @@ search.
 Code: [`Home`](../client/src/ui/Home.tsx), [`Inventory`](../client/src/ui/Inventory.tsx),
 [`Filters`](../client/src/ui/Filters.tsx).
 
+## Past events offer gear from newer events
+
+A past event's page offers **It's with us** and **Link other gear that is out** for gear that is out under a newer
+event. It should not suggest this. Seen when the same gear was checked out again for an upcoming event.
+
+- On a past event, offer neither for gear out under a newer event.
+- The **Not returned** filter then hides those lines.
+- Cover counted stacks too.
+- Reword FR-RES-17, and update the guide if it describes linking. This reaches iPhones, so add it to
+  `docs/pending-ios.md`.
+
+**Considered:** treat gear as newer when its check-out is dated after the event's last day. This covers gear out under a
+later event or under none.
+
+Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`outElsewhere`](../client/src/lib/reservations.ts).
+
 ## Send iPads to the app
 
 Once the App Store has an iPad build, offer it to iPads as to iPhones (NFR-DEP-12). Not before: an iPad sent to the
