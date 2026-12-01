@@ -611,7 +611,8 @@ signal does; only the note under them does. See [History](#history).
 A ticket is a `repair` entity: `created` with the item it is against and a description (FR-REP-01), by anyone signed in
 (FR-REP-02). Its state is a field, moved by `field_changed` through open, in progress, resolved and won't fix
 (FR-REP-03); replay opens it open, so a device sends no state. Comments are the same `note_added` and `note_corrected`
-as an item's notes (FR-REP-06). Cost, time and parts go in a comment; there are no fields for them.
+as an item's notes (FR-REP-06). Cost, time and parts go in a comment; there are no fields for them. A User's delete is
+checked for others' work before it is written (FR-REP-12), so a comment that lands at the same moment does not stop it.
 
 Open means open or in progress. An item with an open ticket is flagged in the list, on its page and on the scan card,
 and the flag warns without blocking (FR-REP-05, FR-RES-08). Closed tickets stay on the item (FR-REP-04): the list on the

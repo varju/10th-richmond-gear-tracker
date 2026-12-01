@@ -83,8 +83,7 @@ Code: [Server push](../src/gear_tracker/sync.py), [client outcome handling](../c
 
 Push checks whether the code is unbound before the append starts its write transaction. Two concurrent requests can both
 read the same unbound state and both commit. Replay picks a binding in effective-time order, leaving one client with a
-successful confirmation for a sticker that opens the other item. The same ordering gap affects other state-dependent
-checks, including whether someone else has touched a ticket being deleted.
+successful confirmation for a sticker that opens the other item.
 
 **Considered:** run the check and append under the same write transaction.
 
