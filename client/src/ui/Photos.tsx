@@ -1,4 +1,4 @@
-import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, Offline } from "../lib/api";
 import type { EntityRef } from "../lib/notes";
 import { pendingPhotos, photosOf, queuePhoto, removePhoto } from "../lib/photos";
@@ -54,7 +54,9 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const viewing = useRef(false);
-  viewing.current = open !== null;
+  useLayoutEffect(() => {
+    viewing.current = open !== null;
+  });
   const ids = photos.map((p) => p.id).join(",");
 
   useEffect(() => {
@@ -111,7 +113,9 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
     if (kept > 0) void shell.sync();
   }
   const keepRef = useRef(keep);
-  keepRef.current = keep;
+  useLayoutEffect(() => {
+    keepRef.current = keep;
+  });
 
   useEffect(() => {
     if (NATIVE) return;

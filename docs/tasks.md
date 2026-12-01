@@ -230,6 +230,24 @@ still the one that produced the scan.
 Code: [Sighting and scanner callback](../client/src/ui/StockCheck.tsx),
 [metadata transaction](../client/src/lib/store.ts).
 
+## One failed photo hides the rest
+
+The photo fetch stops at the first failure other than a 404, before showing any it already has. Those stay hidden, and
+the count reads "loading" for good after a server error.
+
+**Considered:** show what was fetched on every way out of the loop.
+
+Code: [Photos](../client/src/ui/Photos.tsx).
+
+## A sighting that fails to save says nothing
+
+Stock check discards the promise from recording a sighting. If the write fails, the phone confirms the read and shows no
+error.
+
+**Considered:** catch the failure and show it where the sighting message goes.
+
+Code: [Sighting](../client/src/ui/StockCheck.tsx).
+
 ## CSV renames can duplicate unit numbers
 
 The import planner checks unit numbers for new rows but applies a change to an existing unit's number after checking

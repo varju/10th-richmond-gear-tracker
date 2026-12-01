@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { seen, updateItem } from "../lib/actions";
 import { parseCode } from "../lib/codes";
 import {
@@ -160,7 +160,9 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
   }
 
   const latest = useRef(handle);
-  latest.current = handle;
+  useLayoutEffect(() => {
+    latest.current = handle;
+  });
 
   useEffect(() => {
     unlockSound();

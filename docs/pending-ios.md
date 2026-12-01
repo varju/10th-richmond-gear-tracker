@@ -18,3 +18,4 @@ What the app does differently.
 - The Admin guide says a new email stops links already sent.
 - Coming back to the front, or window focus, re-reads the stored records before syncing, for the web's second tab.
 - The Admin guide says demoting or deactivating an Admin stops the links they made.
+- Client packages updated, including Capacitor 8.6.2, the code reader (zxing-wasm 3.1.7) and marked 18.3.0.
