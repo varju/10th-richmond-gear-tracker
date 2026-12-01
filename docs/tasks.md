@@ -114,6 +114,18 @@ return path from the app while the loan remains in history. The assistant alread
 Code: [Delete control](../client/src/ui/ItemPage.tsx), [delete action](../client/src/lib/actions.ts),
 [pool state](../client/src/lib/replay.ts), [assistant guard](../src/gear_tracker/assistant.py).
 
+## Edits skip the rules a new event or ticket follows
+
+`created` refuses a blank event name, a blank ticket description, and an event that ends before it starts. A
+`field_changed` checks each value alone, so it accepts all three. The assistant's `update_reservation` sends a blank
+name as `""`; it does check the dates.
+
+**Considered:** type the event name and ticket description as `NonEmpty` in the field models, and compare a new `starts`
+or `ends` with the stored other date.
+
+Code: [Field models, `_in_order`](../src/gear_tracker/events.py),
+[`update_reservation`](../src/gear_tracker/assistant.py).
+
 ## A refused email change keeps the new name
 
 Saving a new name with an email another account uses reports an error, but the name change is already logged and syncs.
