@@ -129,7 +129,7 @@ def test_derived_fields_cannot_be_set_directly(db):
         ("field_changed", {"value": 1, "old": 0}, "payload.field: Field required"),
         ("field_changed", {"field": "name", "old": 0}, "payload.value: Field required"),
         ("field_changed", {"field": "name", "value": 1}, "payload.old: Field required"),
-        ("field_changed", {"field": "name", "value": 1, "old": None, "extra": 2}, None),
+        ("field_changed", {"field": "name", "value": "Tent", "old": None, "extra": 2}, None),
         ("note_added", {}, "payload.text: Field required"),
         ("note_added", {"text": 7}, "payload.text: Input should be a valid string"),
         ("note_corrected", {"text": "x"}, "payload.note_id: Field required"),

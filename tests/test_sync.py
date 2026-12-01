@@ -57,6 +57,18 @@ def test_push_accepts_and_rejects_per_event(db):
     assert result["server_time"] == T0
 
 
+def test_a_user_cannot_push_a_category_name_that_is_not_text(db):
+    bad = own(ALICE, device_seq=1, entity_type="category", entity_id="cat-1", type="created", payload={"name": 5})
+
+    result = push(db, ALICE, batch(ALICE, bad), now=T0)
+
+    assert result["accepted"] == []
+    [rejection] = result["rejected"]
+    assert rejection["id"] == bad["id"]
+    assert rejection["reason"].startswith("name: Input should be a valid string")
+    assert derived.get_entity(db, "category", "cat-1") is None
+
+
 def test_a_rejection_is_logged_at_warning_level(db, caplog):
     bad = own(ALICE, device_seq=1, entity_type="spaceship")
 

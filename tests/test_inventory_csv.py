@@ -666,18 +666,21 @@ def test_a_quoted_formula_round_trips_unchanged(db, number):
 
 def test_a_text_field_that_is_not_text_still_exports(db):
     seeded(db)
-    events.append_server(db, ACTOR, "item", "odd", "created", {"name": "Odd", "sub_location": 4, "id": 5})
+    events.append_server(db, ACTOR, "item", "odd", "created", {"name": "Odd"})
+    state = derived.snapshot(db)
+    state["item"]["odd"].update(sub_location=4, id=5)  # logged before the server checked types
 
-    by_id = rows_by_id(inventory_csv.export(derived.snapshot(db)))
+    by_id = rows_by_id(inventory_csv.export(state))
 
     assert by_id["5"]["shelf"] == "4"
 
 
 def test_a_purchase_date_that_is_not_text_still_exports(db):
     seeded(db)
-    set_date(db, "stove", 2021)
+    state = derived.snapshot(db)
+    state["item"]["stove"]["purchase_date"] = 2021  # logged before the server checked types
 
-    by_id = rows_by_id(inventory_csv.export(derived.snapshot(db)))
+    by_id = rows_by_id(inventory_csv.export(state))
 
     assert by_id["stove"]["purchase_date"] == "2021"
 

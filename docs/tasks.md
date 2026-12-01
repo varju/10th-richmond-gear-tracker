@@ -114,23 +114,6 @@ return path from the app while the loan remains in history. The assistant alread
 Code: [Delete control](../client/src/ui/ItemPage.tsx), [delete action](../client/src/lib/actions.ts),
 [pool state](../client/src/lib/replay.ts), [assistant guard](../src/gear_tracker/assistant.py).
 
-## Malformed event fields break synced screens
-
-Known fields that readers assume are strings, including item and category names, can enter the log with incompatible
-types. Item creation validates a handful of pool and weight fields, category creation has no payload schema, and most
-field changes accept arbitrary values. Those records reach every device, where code such as the category sort calls
-string methods directly.
-
-CSV export and import share the gap. A non-text name stops the export, other non-text values come back from an unedited
-file as changes or errors, a payload `id` key replaces the item's real ID, and a unit number of 0 exports blank.
-
-**Considered:** validate known fields by entity and event type before append while keeping the permission to carry
-unknown fields for compatibility.
-
-Code: [Creation validation, field-change validation](../src/gear_tracker/events.py),
-[category reader](../client/src/lib/inventory.ts), [CSV export and import](../src/gear_tracker/inventory_csv.py),
-[entity fields](../src/gear_tracker/views.py).
-
 ## A refused email change keeps the new name
 
 Saving a new name with an email another account uses reports an error, but the name change is already logged and syncs.
