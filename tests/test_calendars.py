@@ -7,6 +7,7 @@ import threading
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import cast
 
 import pytest
 import trustme
@@ -87,7 +88,8 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path in ("/to-http", "/to-https"):
             scheme = self.path.removeprefix("/to-")
             self.send_response(302)
-            self.send_header("Location", f"{scheme}://{self.headers['Host']}/feed.ics")
+            port = cast(ThreadingHTTPServer, self.server).server_port
+            self.send_header("Location", f"{scheme}://127.0.0.1:{port}/feed.ics")
             self.end_headers()
         elif self.path == "/feed.ics":
             body = FIXTURE.encode()
@@ -109,6 +111,7 @@ def ics_server(monkeypatch):
     """A real HTTPS server on localhost, trusted via a test CA, serving the fixture at /feed.ics and 404 elsewhere."""
     ca = trustme.CA()
     server_tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    server_tls.minimum_version = ssl.TLSVersion.TLSv1_2
     ca.issue_cert("127.0.0.1").configure_cert(server_tls)
     client_tls = ssl.create_default_context()
     ca.configure_trust(client_tls)
