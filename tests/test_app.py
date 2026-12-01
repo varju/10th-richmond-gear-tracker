@@ -146,6 +146,15 @@ def test_history_needs_a_signed_in_caller_and_a_real_entity_type(client):
     assert "entity_type must be one of" in r.json()["message"]
 
 
+@pytest.fixture
+def admin_account(db_path):
+    """For routes that record which Admin did something."""
+    with open_db(db_path) as conn:
+        conn.execute(
+            "INSERT INTO accounts (user_id, email, created_at) VALUES ('alice', 'alice@example.org', ?)", (T0,)
+        )
+
+
 def as_admin(**extra):
     return as_alice(**{"X-Test-Role": "admin", **extra})
 
@@ -153,6 +162,7 @@ def as_admin(**extra):
 DAY_MS = 86_400_000
 
 
+@pytest.mark.usefixtures("admin_account")
 def test_audit_is_the_whole_log_newest_first(client):
     """One screen over every kind of event, not one entity's slice (FR-USR-24)."""
     made = event(type="created", payload={"name": "Tent"}, occurred_at=T0, device_seq=1)
@@ -279,6 +289,7 @@ def test_audit_is_for_admins_only_and_says_what_it_will_filter_on(client):
     assert "entity_type must be one of" in r.json()["message"]
 
 
+@pytest.mark.usefixtures("admin_account")
 def test_audit_actors_are_only_people_with_an_entry(client):
     """Carol is invited but has done nothing, so the Person filter has no use for her (FR-USR-36)."""
     made = incoming(actor_id="bob", device_id="phone-b", type="created", payload={"name": "Tent"})

@@ -298,13 +298,23 @@ def _change(conn: sqlite3.Connection, actor_id: str, user_id: str, field: str, v
     )
 
 
-def _issue_link(conn: sqlite3.Connection, user_id: str, kind: str, now: int) -> str:
+def _issue_link(conn: sqlite3.Connection, user_id: str, kind: str, now: int, issued_by: str | None) -> str:
     token = _new_token()
     conn.execute(
-        "INSERT INTO links (token_hash, user_id, kind, created_at) VALUES (?, ?, ?, ?)",
-        (_hash_token(token), user_id, kind, now),
+        "INSERT INTO links (token_hash, user_id, kind, created_at, issued_by) VALUES (?, ?, ?, ?, ?)",
+        (_hash_token(token), user_id, kind, now, issued_by),
     )
     return token
+
+
+def _drop_links(conn: sqlite3.Connection, user_id: str) -> None:
+    """Deleted, not marked used: a used link says it worked once."""
+    conn.execute("DELETE FROM links WHERE user_id = ? AND used_at IS NULL", (user_id,))
+
+
+def _drop_links_issued_by(conn: sqlite3.Connection, user_id: str) -> None:
+    """FR-USR-38."""
+    conn.execute("DELETE FROM links WHERE issued_by = ? AND used_at IS NULL", (user_id,))
 
 
 def _open_session(
@@ -465,17 +475,34 @@ def _unreserve(conn: sqlite3.Connection, email: str, locked_by_me: int | None) -
     _immediate(conn, work)
 
 
-def _succeed(conn: sqlite3.Connection, email: str, locked_by_me: int | None, now: int) -> None:
-    """A right password clears the count, unless another attempt locked the email while this one
-    was being checked: that lock stands."""
+def _succeed(
+    conn: sqlite3.Connection,
+    email: str,
+    password_hash: str,
+    locked_by_me: int | None,
+    device_id: str,
+    now: int,
+    client: Client | None,
+) -> Session | None:
+    """A right password clears the count and opens a session, or none for a deactivated account.
+    A lock another attempt set while this one was being checked stands. One transaction, so a
+    reset cannot land between the password check and the session."""
 
-    def work() -> None:
+    def work() -> Session | None:
+        row = conn.execute(
+            "SELECT user_id FROM accounts WHERE email = ? AND password_hash = ?", (email, password_hash)
+        ).fetchone()
+        if row is None:
+            raise Unauthorized("wrong email or password")
         until = _lock_until(conn, email, now)
         if until is not None and until != locked_by_me:
             raise _locked(until - now)
         conn.execute("DELETE FROM sign_in_locks WHERE email = ?", (email,))
+        if not get_user(conn, row["user_id"])["active"]:
+            return None
+        return _open_session(conn, row["user_id"], device_id, now, client)
 
-    _immediate(conn, work)
+    return _immediate(conn, work)
 
 
 def _clear_lock(conn: sqlite3.Connection, email: str, now: int) -> bool:
@@ -498,9 +525,10 @@ def sign_in(
     """
     now = now_ms() if now is None else now
     email = body.email.lower()
+    _check_device(body.device_id)
     locked_until = _reserve(conn, email, now)
     try:
-        row = conn.execute("SELECT user_id, password_hash FROM accounts WHERE email = ?", (email,)).fetchone()
+        row = conn.execute("SELECT password_hash FROM accounts WHERE email = ?", (email,)).fetchone()
         right = passwords.verify(row["password_hash"] if row else None, body.password)
     except BaseException:
         _unreserve(conn, email, locked_until)
@@ -511,10 +539,10 @@ def sign_in(
         # Known email or not, the same call: the mail's reads run on its own thread, not here.
         notify.account_locked(conn, email, wait_text(locked_until - now), address, now)
         raise _locked(locked_until - now)
-    _succeed(conn, email, locked_until, now)
-    if not get_user(conn, row["user_id"])["active"]:
+    session = _succeed(conn, email, row["password_hash"], locked_until, body.device_id, now, client)
+    if session is None:
         raise Deactivated("this account has been deactivated")
-    return _open_session(conn, row["user_id"], body.device_id, now, client)
+    return session
 
 
 def unlock(conn: sqlite3.Connection, who: Principal, user_id: str, now: int | None = None) -> None:
@@ -540,7 +568,7 @@ def _already_used(kind: str) -> ApiError:
 
 
 def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, client: Client | None = None) -> Session:
-    """Use an invite or reset link: set the password, open a session. The link is spent either way.
+    """Use an invite or reset link: set the password, open a session. Every link of the account is spent.
 
     The check and the spend are one transaction, so two concurrent redeems of
     the same token cannot both pass: the loser's UPDATE matches no row. The
@@ -571,10 +599,14 @@ def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, clien
         if spent.rowcount == 0:
             # Lost the race: another redeem of the same token committed first.
             raise _already_used(link["kind"])
+        conn.execute("UPDATE links SET used_at = ? WHERE user_id = ? AND used_at IS NULL", (now, link["user_id"]))
+        joined = conn.execute(
+            "SELECT 1 FROM accounts WHERE user_id = ? AND password_hash IS NULL", (link["user_id"],)
+        ).fetchone()
         conn.execute("UPDATE accounts SET password_hash = ? WHERE user_id = ?", (password_hash, link["user_id"]))
         # A new password is a fresh start: whatever guessing locked the old one is beside the point.
         _clear_lock(conn, email_of(conn, link["user_id"]), now)
-        if link["kind"] == "reset":
+        if not joined:
             # Whoever had the old password does not keep the sessions it opened.
             conn.execute(
                 "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now, link["user_id"])
@@ -584,9 +616,8 @@ def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, clien
     except BaseException:
         conn.execute("ROLLBACK")
         raise
-    if link["kind"] == "invite":
-        # First redemption of an invite is what "joined" means today (FR-USR-18). A reusable join
-        # link, built separately, calls notify.user_joined itself when it makes its own account.
+    if joined:
+        # A first password is what "joined" means (FR-USR-18). `join` notifies for itself.
         notify.user_joined(conn, link["user_id"])
     return session
 
@@ -623,17 +654,27 @@ def sign_out(conn: sqlite3.Connection, token: str, now: int | None = None) -> No
     )
 
 
-def connect_assistant(conn: sqlite3.Connection, who: Principal, now: int | None = None) -> tuple[str, Session]:
+def connect_assistant(
+    conn: sqlite3.Connection, who: Principal, token: str, now: int | None = None
+) -> tuple[str, Session]:
     """A token a signed-in person mints for themselves, with no Admin involved (FR-MCP-01).
 
     It is an ordinary device session (FR-MCP-02), so it is in the device list
     and revoked like a lost device. The device_id says which one it is.
     """
-    if not who.active:
-        raise Deactivated("this account has been deactivated")
     now = now_ms() if now is None else now
     device_id = ASSISTANT_PREFIX + new_ulid(now)
-    return device_id, _open_session(conn, who.user_id, device_id, now)
+
+    def work() -> Session:
+        # Read again: a reset or deactivation may have landed since the request was authenticated.
+        caller = authenticate(conn, token)
+        if caller is None:
+            raise Unauthorized("sign in again")
+        if not caller.active:
+            raise Deactivated("this account has been deactivated")
+        return _open_session(conn, who.user_id, device_id, now)
+
+    return device_id, _immediate(conn, work)
 
 
 def authenticate(
@@ -699,15 +740,26 @@ def invite(conn: sqlite3.Connection, who: Principal, body: Invite, now: int | No
     _require_admin(who)
     now = now_ms() if now is None else now
     user_id = _create_user(conn, who.user_id, body.name, body.email, body.role, now)
-    return user_id, _issue_link(conn, user_id, "invite", now)
+    return user_id, _issue_link(conn, user_id, "invite", now, who.user_id)
 
 
 def reset_link(conn: sqlite3.Connection, who: Principal, user_id: str, now: int | None = None) -> str:
     _require_admin(who)
+    return issue_reset_link(conn, user_id, now, issued_by=who.user_id)
+
+
+def issue_reset_link(
+    conn: sqlite3.Connection, user_id: str, now: int | None = None, issued_by: str | None = None
+) -> str:
+    """No role check: for `reset_link`, and the command line, where the keyboard is the credential."""
     now = now_ms() if now is None else now
-    if not get_user(conn, user_id)["active"]:
-        raise Conflict("reactivate the account first")
-    return _issue_link(conn, user_id, "reset", now)
+
+    def work() -> str:
+        if not get_user(conn, user_id)["active"]:
+            raise Conflict("reactivate the account first")
+        return _issue_link(conn, user_id, "reset", now, issued_by)
+
+    return _immediate(conn, work)
 
 
 def create_join_link(conn: sqlite3.Connection, who: Principal, body: CreateJoinLink, now: int | None = None) -> dict:
@@ -800,12 +852,17 @@ def _change_email(conn: sqlite3.Connection, user_id: str, email: str) -> None:
     value the way `_change` does — the row itself is not history.
     """
     email = email.lower()
-    if email_of(conn, user_id) == email:
-        return
-    try:
-        conn.execute("UPDATE accounts SET email = ? WHERE user_id = ?", (email, user_id))
-    except sqlite3.IntegrityError:
-        raise Conflict("an account with that email already exists") from None
+
+    def work() -> None:
+        if email_of(conn, user_id) == email:
+            return
+        try:
+            conn.execute("UPDATE accounts SET email = ? WHERE user_id = ?", (email, user_id))
+        except sqlite3.IntegrityError:
+            raise Conflict("an account with that email already exists") from None
+        _drop_links(conn, user_id)
+
+    _immediate(conn, work)
 
 
 def edit_user(conn: sqlite3.Connection, who: Principal, user_id: str, body: UserEdit, now: int | None = None) -> None:
@@ -836,6 +893,7 @@ def set_role(conn: sqlite3.Connection, who: Principal, user_id: str, role: Role,
         try:
             _guard_last_admin(conn, user_id)
             _change(conn, who.user_id, user_id, "role", role, now)
+            _drop_links_issued_by(conn, user_id)
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -896,6 +954,8 @@ def _deactivate(
             raise Deactivated("this account has been deactivated")
         _guard_last_admin(conn, user_id, last_admin)
         _change(conn, actor_id, user_id, "active", False, now)
+        _drop_links(conn, user_id)
+        _drop_links_issued_by(conn, user_id)
         conn.execute(
             "UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL"
             " AND (token_hash = ? OR substr(device_id, 1, ?) = ?)",

@@ -140,3 +140,41 @@ def test_the_command_prints_where_it_wrote(db_path, tmp_path, capsys):
     assert backup.main(["--db", str(db_path), "--into", str(tmp_path / "backups")]) == 0
     written = Path(capsys.readouterr().out.strip())
     assert written.exists()
+
+
+def test_a_missing_database_is_not_created_or_archived(tmp_path):
+    missing = tmp_path / "gear.db"
+    into = tmp_path / "backups"
+    into.mkdir()
+    old = into / "gear-20260101-030000.db.gz"
+    old.write_bytes(b"old")
+    stale = time.time() - 40 * DAY
+    os.utime(old, (stale, stale))
+
+    with pytest.raises(backup.Corrupt):
+        backup.backup(missing, into)
+
+    assert not missing.exists()
+    assert list(into.iterdir()) == [old]
+
+
+def test_an_empty_database_is_not_archived(tmp_path):
+    empty = tmp_path / "gear.db"
+    empty.touch()
+
+    with pytest.raises(backup.Corrupt, match="not a Gear Tracker database"):
+        backup.backup(empty, tmp_path / "backups")
+    assert list((tmp_path / "backups").iterdir()) == []
+
+
+def test_the_command_reports_a_missing_database(tmp_path, capsys):
+    assert backup.main(["--db", str(tmp_path / "gear.db"), "--into", str(tmp_path / "backups")]) == 1
+    assert capsys.readouterr().err.startswith("error: ")
+
+
+def test_an_unwritable_destination_is_not_blamed_on_the_database(db_path, tmp_path, capsys):
+    into = tmp_path / "backups"
+    into.mkdir(mode=0o500)
+
+    assert backup.main(["--db", str(db_path), "--into", str(into)]) == 1
+    assert capsys.readouterr().err.startswith(f"error: {into}")

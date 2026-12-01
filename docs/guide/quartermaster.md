@@ -181,9 +181,13 @@ signed out sees **Already have an account? Log in** under the join form.
 Open **Users** and pick the person. Change their **Role**, or tap **Deactivate** to end access; their history stays. The
 last Admin cannot be demoted or deactivated.
 
+Demoting or deactivating an Admin stops the unused invite and reset links they made. Tap **Reset link** for anyone who
+still needs one. Their join links keep working until you revoke them.
+
 ### Fix a name or a misspelled email
 
-Open **Users**, pick the person, and tap **Edit name or email**.
+Open **Users**, pick the person, and tap **Edit name or email**. A new email stops links already sent, so tap **Reset
+link** if they still need one.
 
 ### A forgotten password
 

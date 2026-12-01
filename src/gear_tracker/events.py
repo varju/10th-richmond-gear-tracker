@@ -70,6 +70,8 @@ def _ulid(value: str) -> str:
 
 
 def _not_derived(value: str) -> str:
+    if value == "id":
+        raise ValueError("id names the record, not a field")
     if value in DERIVED_FIELDS:
         raise ValueError(f"{value} is derived from movements, not set directly")
     return value
@@ -291,7 +293,12 @@ class PhotoRef(Payload):
     photo_id: Ulid
 
 
-class RepairTicket(Payload):
+class KnownRepairFields(Payload):
+    description: str = ""
+    deleted: bool | None = None
+
+
+class RepairTicket(KnownRepairFields):
     """What a ticket is raised with (FR-REP-01). Its state starts open; replay sets that."""
 
     item_id: NonEmpty
@@ -322,7 +329,14 @@ class QuantityChange(Payload):
     quantity: Annotated[int, Field(ge=0)]
 
 
-class ReservationDetails(Payload):
+class KnownReservationFields(Payload):
+    event: str = ""
+    starts: IsoDate = ""
+    ends: IsoDate = ""
+    cancelled: bool | None = None
+
+
+class ReservationDetails(KnownReservationFields):
     """An event, its days, and what it needs: named items, or so many of a generic (FR-RES-01, FR-RES-13)."""
 
     event: NonEmpty
@@ -347,8 +361,30 @@ class FoundReport(Payload):
     contact: str = ""
 
 
-class ItemCreated(Payload):
-    """Only the two fields a pool needs shape checked (FR-INV-34); an item otherwise carries whatever it carries."""
+class KnownItemFields(Payload):
+    """What readers take an item's fields to be. A default means absent; it is never stored."""
+
+    name: str | None = None
+    description: str | None = None
+    sub_location: str | None = None
+    nickname: str | None = None
+    number: str | None = None
+    purchase_date: str | None = None
+    home_location_id: str | None = None
+    home_user_id: str | None = None
+    parent_id: str | None = None
+    merged_into: str | None = None
+    category_id: str | None = None
+    reviewed_movement: str | None = None
+    category_ids: list[str] = []
+    generic: bool | None = None
+    retired: bool | None = None
+    missing: bool | None = None
+    deleted: bool | None = None
+
+
+class ItemCreated(KnownItemFields):
+    """A new item: the known field types, a pool's quantity (FR-INV-34), and its weights."""
 
     pool: bool | None = None
     quantity: Annotated[int, Field(ge=0)] | None = None
@@ -364,6 +400,17 @@ class ItemCreated(Payload):
         return self
 
 
+class KnownNameFields(Payload):
+    """A location or a category. Every list sorts by name, so it is text and never null."""
+
+    name: str = ""
+    deleted: bool | None = None
+
+
+class NamedCreated(KnownNameFields):
+    name: str
+
+
 class GroupSetting(Payload):
     """Only the iPhone app's link is shape checked: members' phones open it (NFR-DEP-12). Null is no app."""
 
@@ -372,12 +419,25 @@ class GroupSetting(Payload):
 
 CREATED_PAYLOADS: dict[str, type[Payload]] = {
     "item": ItemCreated,
+    "location": NamedCreated,
+    "category": NamedCreated,
     "repair": RepairTicket,
     "reservation": ReservationDetails,
     "found_report": FoundReport,
     "setting": GroupSetting,
 }
 """Entities whose `created` has a shape. The rest take any fields."""
+
+KNOWN_FIELDS: dict[str, type[Payload]] = {
+    "item": KnownItemFields,
+    "location": KnownNameFields,
+    "category": KnownNameFields,
+    "reservation": KnownReservationFields,
+    "repair": KnownRepairFields,
+    "setting": GroupSetting,
+}
+"""Field types a field_changed is checked against. A field not listed takes any value: other app builds write fields
+this one does not know."""
 
 
 def _first_error(exc: ValidationError) -> str:
@@ -429,6 +489,8 @@ class Created(_Incoming):
     def _shaped(self):
         model = CREATED_PAYLOADS.get(self.entity_type)
         for key in self.payload:
+            if key == "id":
+                raise ValueError("payload: id names the record, not a field")
             # item_id is derived on a code, and plain data on a ticket or a found report.
             if key in DERIVED_FIELDS and not (key == "item_id" and self.entity_type in ("repair", "found_report")):
                 raise ValueError(f"payload: {key} is set by the system, not by created")
@@ -463,10 +525,10 @@ class FieldChanged(_Incoming):
         if self.entity_type == "found_report" and (field != "resolved" or not isinstance(value, bool)):
             # The report is the finder's words. A member marks it dealt with, and changes nothing else.
             raise ValueError("a found report can only be resolved")
-        if self.entity_type == "setting" and field in GroupSetting.model_fields:
-            # The same check as created. Untyped fields stay untyped: older apps write them freely.
+        model = KNOWN_FIELDS.get(self.entity_type)
+        if model is not None and field in model.model_fields:
             try:
-                GroupSetting.model_validate({field: value})
+                model.model_validate({field: value})
             except ValidationError as exc:
                 raise ValueError(_first_error(exc)) from None
         return self

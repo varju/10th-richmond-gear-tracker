@@ -102,7 +102,7 @@ def test_every_entity_type_is_on_the_log(db):
 
 
 def test_a_category_is_created_like_a_location():
-    """No shaped payload, and no rule beyond entity_type (FR-SET-07): a device may write one, as with a location."""
+    """A device may write one, as with a location (FR-SET-07)."""
     validate(incoming(entity_type="category", entity_id="cat-1", type="created", payload={"name": "Tents"}))
 
 
@@ -525,3 +525,136 @@ def test_an_item_created_with_weights_is_checked_like_a_field_change():
     ):
         with pytest.raises(Rejected):
             validate(incoming(type="created", payload={"name": "Tank", **bad}))
+
+
+# --- known field types ------------------------------------------------------------------------
+
+
+def change(entity_type, field, value, old=None):
+    return incoming(
+        entity_type=entity_type, entity_id=f"{entity_type}-1", payload={"field": field, "value": value, "old": old}
+    )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("name", 5),
+        ("name", {"en": "Tent"}),
+        ("description", 7),
+        ("sub_location", 4),
+        ("nickname", []),
+        ("number", 3),
+        ("purchase_date", 2021),
+        ("home_location_id", 5),
+        ("parent_id", 1),
+        ("merged_into", True),
+        ("reviewed_movement", 1),
+        ("category_ids", None),
+        ("category_ids", "cat-1"),
+        ("category_ids", [1]),
+        ("generic", "true"),
+        ("retired", "yes"),
+        ("missing", 1),
+        ("deleted", 0),
+    ],
+)
+def test_an_item_field_change_must_have_the_type_readers_expect(field, value):
+    with pytest.raises(Rejected, match=f"^{field}"):
+        validate(change("item", field, value))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("name", "Tent"),
+        ("name", None),
+        ("description", None),
+        ("sub_location", None),
+        ("nickname", None),
+        ("number", "3b"),
+        ("number", None),
+        ("purchase_date", "2021-05-01"),
+        ("purchase_date", None),
+        ("home_location_id", None),
+        ("home_user_id", "bob"),
+        ("parent_id", None),
+        ("merged_into", None),
+        ("reviewed_movement", "01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+        ("category_ids", []),
+        ("category_ids", ["cat-1", "cat-2"]),
+        ("retired", False),
+        ("missing", True),
+        ("deleted", True),
+    ],
+)
+def test_an_item_field_change_takes_what_the_app_and_assistant_send(field, value):
+    validate(change("item", field, value))
+
+
+def test_an_unknown_field_takes_any_value():
+    validate(change("item", "colour", 5))
+    validate(change("category", "colour", {"r": 1}))
+    validate(created("item", {"name": "Tent", "colour": 5}))
+
+
+def test_the_old_value_is_not_checked():
+    validate(change("item", "name", "Tent", old=5))
+
+
+def test_an_item_created_with_a_wrong_type_is_refused():
+    with pytest.raises(Rejected, match=r"^name: Input should be a valid string"):
+        validate(created("item", {"name": 5}))
+    with pytest.raises(Rejected, match=r"^category_ids"):
+        validate(created("item", {"name": "Tent", "category_ids": None}))
+    with pytest.raises(Rejected, match=r"^retired"):
+        validate(created("item", {"name": "Tent", "retired": "yes"}))
+    validate(
+        created(
+            "item",
+            {"name": "Tent", "generic": True, "home_location_id": None, "purchase_date": None, "category_ids": []},
+        )
+    )
+
+
+@pytest.mark.parametrize("entity_type", ["location", "category"])
+def test_a_location_or_category_name_is_text(entity_type):
+    validate(created(entity_type, {"name": "Tents"}))
+    with pytest.raises(Rejected, match=r"^name: Field required"):
+        validate(created(entity_type, {}))
+    with pytest.raises(Rejected, match=r"^name: Input should be a valid string"):
+        validate(created(entity_type, {"name": 5}))
+    with pytest.raises(Rejected, match=r"^name"):
+        validate(change(entity_type, "name", None))
+    with pytest.raises(Rejected, match=r"^name"):
+        validate(change(entity_type, "name", 5))
+    validate(change(entity_type, "deleted", True))
+    with pytest.raises(Rejected, match=r"^deleted"):
+        validate(change(entity_type, "deleted", "yes"))
+
+
+def test_a_reservation_field_change_keeps_the_created_types():
+    with pytest.raises(Rejected, match=r"^event"):
+        validate(change("reservation", "event", 5))
+    validate(change("reservation", "event", ""))
+    with pytest.raises(Rejected, match=r"^starts"):
+        validate(change("reservation", "starts", "next week"))
+    validate(change("reservation", "ends", "2026-12-01"))
+    with pytest.raises(Rejected, match=r"^cancelled"):
+        validate(change("reservation", "cancelled", "yes"))
+    validate(change("reservation", "cancelled", True))
+
+
+def test_a_repair_description_is_text():
+    with pytest.raises(Rejected, match=r"^description"):
+        validate(change("repair", "description", 5))
+    validate(change("repair", "deleted", True))
+
+
+def test_id_names_the_record_not_a_field():
+    with pytest.raises(Rejected, match="id names the record"):
+        validate(created("item", {"name": "Tent", "id": "other"}))
+    with pytest.raises(Rejected, match="id names the record"):
+        validate(change("item", "id", "other"))
+    with pytest.raises(Rejected, match="id names the record"):
+        validate(change("category", "id", "other"))

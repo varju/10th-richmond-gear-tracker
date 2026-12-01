@@ -129,6 +129,12 @@ to meet.
 | NFR-SEC-26 | Should   | Sign-ins for one email checked at the same time get no more tries before a lock than ones made in turn.                                                                                                       |
 | NFR-SEC-27 | Should   | The person gear went home with (FR-OUT-46) is a name and nothing else: no phone, email or address. Erasing one needs an operator to edit the log, which NFR-DATA-02 forbids; offer a correction, not erasure. |
 | NFR-SEC-28 | Should   | Calendar feeds (FR-RES-20) are fetched over HTTPS only, redirects included.                                                                                                                                   |
+| NFR-SEC-29 | Should   | A new password from a link spends every other unused link for that account.                                                                                                                                   |
+| NFR-SEC-30 | Should   | A sign-in whose password changes while it is checked opens no session.                                                                                                                                        |
+| NFR-SEC-31 | Should   | Changing an account's email ends its unused links.                                                                                                                                                            |
+| NFR-SEC-32 | Should   | Deactivating an account ends its unused links.                                                                                                                                                                |
+| NFR-SEC-33 | Should   | A link that sets a new password on an account that had one signs out its other sessions.                                                                                                                      |
+| NFR-SEC-34 | Should   | A request to connect an assistant gets no token if its session is revoked or its account deactivated meanwhile.                                                                                               |
 
 ## 6. Maintainability (MAINT)
 

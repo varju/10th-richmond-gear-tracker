@@ -7,8 +7,8 @@ import time
 import pydantic
 import pytest
 
-from gear_tracker import accounts, views
-from gear_tracker.accounts import Client, Invite, Redeem, SignIn
+from gear_tracker import accounts, passwords, views
+from gear_tracker.accounts import Client, Invite, Redeem, SignIn, UserEdit
 from gear_tracker.db import BUSY_TIMEOUT_MS, connect
 from gear_tracker.derived import snapshot
 from gear_tracker.errors import (
@@ -194,6 +194,15 @@ def test_a_device_cannot_call_itself_the_server(db, admin):
         )
 
 
+def test_a_refused_device_is_not_counted_as_a_wrong_password(db, admin):
+    body = SignIn(email="alex@example.org", password="correct horse", device_id=SERVER_DEVICE)
+    for _ in range(accounts.LOCK_AFTER):
+        with pytest.raises(BadRequest):
+            accounts.sign_in(db, body, now=T0)
+
+    assert db.execute("SELECT count(*) FROM sign_in_locks").fetchone()[0] == 0
+
+
 def test_sign_out_ends_that_session_only(db, admin):
     a = accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="a"), now=T0)
     b = accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="b"), now=T0)
@@ -215,6 +224,144 @@ def test_a_password_reset_revokes_old_sessions(db, admin):
     reauthed = accounts.authenticate(db, new.token)
     assert reauthed is not None and reauthed.device_id == "phone-c"
     accounts.sign_in(db, SignIn(email="bea@example.org", password="a new password", device_id="d"), now=T0)
+
+
+def test_a_new_password_spends_the_other_reset_links(db, admin):
+    user_id, token = invite(db, admin)
+    join(db, token)
+    first = accounts.reset_link(db, admin, user_id, now=T0)
+    second = accounts.reset_link(db, admin, user_id, now=T0)
+
+    join(db, first, password="a new password")
+
+    with pytest.raises(ResetUsed):
+        join(db, second, password="another password")
+
+
+def test_a_reset_spends_an_unused_invite(db, admin):
+    user_id, token = invite(db, admin)
+    join(db, accounts.reset_link(db, admin, user_id, now=T0))
+
+    with pytest.raises(InviteUsed):
+        join(db, token, password="another password")
+
+
+def test_an_old_invite_signs_out_an_account_that_has_a_password(db, admin):
+    """NFR-SEC-33."""
+    user_id, token = invite(db, admin)
+    phone = join(db, token)
+    db.execute("UPDATE links SET used_at = NULL WHERE user_id = ?", (user_id,))
+
+    join(db, token, password="a new password", device="phone-c")
+
+    assert accounts.authenticate(db, phone.token) is None
+
+
+def test_a_new_email_ends_links_sent_to_the_old_one(db, admin):
+    """NFR-SEC-31."""
+    user_id, token = invite(db, admin)
+
+    accounts.edit_user(db, admin, user_id, UserEdit(email="bea@new.example.org"), now=T0)
+
+    with pytest.raises(Unauthorized, match="not valid"):
+        join(db, token)
+
+
+def test_the_same_email_keeps_links(db, admin):
+    user_id, token = invite(db, admin)
+
+    accounts.edit_user(db, admin, user_id, UserEdit(email="Bea@Example.org"), now=T0)
+
+    join(db, token)
+
+
+def test_links_do_not_come_back_with_reactivation(db, admin):
+    """NFR-SEC-32."""
+    user_id, token = invite(db, admin)
+    accounts.deactivate(db, admin, user_id, now=T0)
+    accounts.reactivate(db, admin, user_id, now=T0 + 1)
+
+    with pytest.raises(Unauthorized, match="not valid"):
+        join(db, token)
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        lambda db, admin, user_id: accounts.deactivate(db, admin, user_id, now=T0),
+        lambda db, admin, user_id: accounts.set_role(db, admin, user_id, "user", now=T0),
+    ],
+    ids=["deactivated", "demoted"],
+)
+def test_an_ex_admins_links_for_others_end(db, admin, end):
+    """FR-USR-38."""
+    cal_id, token = invite(db, admin, name="Cal", email="cal@example.org", role="admin")
+    join(db, token)
+    cal = Principal(user_id=cal_id, device_id="server", active=True, role="admin")
+    _, invited = invite(db, cal)
+    reset = accounts.reset_link(db, cal, admin.user_id, now=T0)
+    _, others = invite(db, admin, name="Dee", email="dee@example.org")
+    at_server = accounts.issue_reset_link(db, admin.user_id, now=T0)
+    room = accounts.create_join_link(db, cal, accounts.CreateJoinLink(), now=T0)
+
+    end(db, admin, cal_id)
+
+    for token in (invited, reset):
+        with pytest.raises(Unauthorized, match="not valid"):
+            join(db, token)
+    join(db, others, device="phone-d")
+    join(db, at_server, device="phone-a")
+    accounts.join(
+        db,
+        accounts.Join(
+            link=room["token"], name="Eve", email="eve@example.org", password="battery staple", device_id="e"
+        ),
+        now=T0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("end", "error"),
+    [
+        (lambda db, admin, user_id, token: accounts.sign_out(db, token, now=T0), Unauthorized),
+        (lambda db, admin, user_id, token: accounts.deactivate(db, admin, user_id, now=T0), Deactivated),
+    ],
+    ids=["revoked", "deactivated"],
+)
+def test_no_assistant_for_a_caller_cut_off_mid_request(db, admin, end, error):
+    """NFR-SEC-34."""
+    user_id, token = invite(db, admin)
+    phone = join(db, token)
+    who = accounts.authenticate(db, phone.token)
+    assert who is not None
+    end(db, admin, user_id, phone.token)
+
+    with pytest.raises(error):
+        accounts.connect_assistant(db, who, phone.token, now=T0)
+
+    assert db.execute("SELECT count(*) FROM sessions").fetchone()[0] == 1
+
+
+def test_a_reset_during_the_password_check_stops_that_sign_in(db, db_path, admin, monkeypatch):
+    user_id, token = invite(db, admin)
+    join(db, token)
+    reset = accounts.reset_link(db, admin, user_id, now=T0)
+    verify = passwords.verify
+    other = connect(db_path)
+
+    def verify_then_reset(stored, password):
+        right = verify(stored, password)
+        join(other, reset, password="a new password", device="phone-c")
+        return right
+
+    monkeypatch.setattr(passwords, "verify", verify_then_reset)
+    try:
+        with pytest.raises(Unauthorized, match="wrong email or password"):
+            accounts.sign_in(db, SignIn(email="bea@example.org", password="battery staple", device_id="d"), now=T0)
+    finally:
+        other.close()
+
+    assert db.execute("SELECT count(*) FROM sessions WHERE device_id = 'd'").fetchone()[0] == 0
 
 
 def test_no_reset_link_for_a_deactivated_account(db, admin):
@@ -300,7 +447,7 @@ def _bea(db, admin, role="user"):
     laptop = accounts.sign_in(db, SignIn(email="bea@example.org", password="battery staple", device_id="laptop-b"))
     who = accounts.authenticate(db, phone.token)
     assert who is not None
-    _, assistant = accounts.connect_assistant(db, who, now=T0)
+    _, assistant = accounts.connect_assistant(db, who, phone.token, now=T0)
     return user_id, who, phone, laptop, assistant
 
 
@@ -729,11 +876,10 @@ def test_a_session_from_before_gets_its_label_on_its_next_request(db, admin):
 
 
 def test_an_assistant_keeps_no_label_or_version(db, admin):
-    alex = accounts.authenticate(
-        db, accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="p")).token
-    )
+    session = accounts.sign_in(db, SignIn(email="alex@example.org", password="correct horse", device_id="p"))
+    alex = accounts.authenticate(db, session.token)
     assert alex is not None
-    device_id, session = accounts.connect_assistant(db, alex, now=T0)
+    device_id, session = accounts.connect_assistant(db, alex, session.token, now=T0)
     accounts.authenticate(db, session.token, seen=WEB, now=T0 + DAY)
     assert tuple(session_row(db, device_id)) == (None, None, T0 + DAY)
 
@@ -777,7 +923,7 @@ def test_client_versions_count_devices_across_users(db, admin):
     accounts.revoke_device(db, admin, user_id, "old-b", now=T0)
     me = accounts.authenticate(db, alex.token)
     assert me is not None
-    accounts.connect_assistant(db, me, now=T0 + 2 * HOUR)
+    accounts.connect_assistant(db, me, alex.token, now=T0 + 2 * HOUR)
 
     assert accounts.client_versions(db, admin) == [
         {"client_version": "web abc1234", "devices": 2, "last_seen_at": T0 + HOUR},

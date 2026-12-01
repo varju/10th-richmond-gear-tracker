@@ -318,9 +318,9 @@ docker exec gear-tracker python -c \
 
 That last line prints `ok`. Then sign in and look for something recent.
 
-Photos are not in the snapshot. They are the files under `photos/`, and they are only ever added, so the ones on disk
-are the ones the restored database names, plus any uploaded after the snapshot. Nothing to do; leave the directory
-alone.
+Photos are not in the snapshot. They are the files under `photos/`, and a photo the log names is never replaced or
+deleted, so the ones on disk are the ones the restored database names, plus any uploaded after the snapshot. Nothing to
+do; leave the directory alone.
 
 Keep `gear.db.before-restore` until you are sure. Nothing else has to be told: phones whose cursor is now ahead of the
 log are asked to bootstrap again, and they do it at their next sync.

@@ -47,7 +47,7 @@ def save(
     data: bytes,
 ) -> None:
     """Keep the file and record the event. Idempotent on the id, like push: a retry finds the
-    photo already on the entity and writes nothing."""
+    upload already on the log and writes nothing."""
     if already(conn, photo_id, entity_type, entity_id, content_type):
         return
     if len(data) == 0:
@@ -55,6 +55,9 @@ def save(
     if len(data) > MAX_BYTES:
         raise TooLarge(TOO_LARGE)
     photo_dir.mkdir(parents=True, exist_ok=True)
+    # A failed save leaves a file the log does not know, which path_of could serve in place of this one.
+    while stale := path_of(photo_dir, photo_id):
+        stale.unlink()
     (photo_dir / f"{photo_id}{EXTENSIONS[content_type]}").write_bytes(data)
     events.append_server(
         conn,
@@ -67,7 +70,9 @@ def save(
 
 
 def already(conn: sqlite3.Connection, photo_id: str, entity_type: str, entity_id: str, content_type: str) -> bool:
-    """Everything about an upload that is known before its bytes arrive. True when it is already saved."""
+    """Everything about an upload that is known before its bytes arrive. True when it is already saved.
+
+    An id belongs to its first upload for good, even once the photo is removed: it names the file."""
     if not is_ulid(photo_id):
         raise BadRequest("photo_id must be a ULID")
     if entity_type not in PHOTO_ENTITIES:
@@ -77,8 +82,16 @@ def already(conn: sqlite3.Connection, photo_id: str, entity_type: str, entity_id
     entity = derived.get_entity(conn, entity_type, entity_id)
     if entity is None:
         raise NotFound(f"no such {entity_type}")
-    if any(ph["id"] == photo_id for ph in entity.get("photos", [])):
+    owners = conn.execute(
+        "SELECT entity_type, entity_id FROM events"
+        " WHERE type = 'photo_added' AND json_extract(payload, '$.photo_id') = ?",
+        (photo_id,),
+    ).fetchall()
+    if any(tuple(owner) == (entity_type, entity_id) for owner in owners):
         return True
+    if owners:
+        # 400, not 409: the app drops a queued photo on 400 and retries a 409 for ever.
+        raise BadRequest("this photo id is already used")
     if entity_type == "repair" and entity.get("deleted"):
         raise NotFound("this ticket was deleted")
     return False

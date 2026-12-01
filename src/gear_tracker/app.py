@@ -588,13 +588,13 @@ def create_app(
     # --- assistants ------------------------------------------------------------------------
 
     @app.post("/assistant/connect")
-    def connect_assistant(conn: Db, who: Who) -> dict[str, Any]:
+    def connect_assistant(conn: Db, who: Who, request: Request) -> dict[str, Any]:
         """A token for an MCP client, minted by whoever is signed in (FR-MCP-01).
 
         Shown once, like an invite link. It is a device session, so it is in the
         user's device list and revoked the same way (FR-MCP-02).
         """
-        device_id, session = accounts.connect_assistant(conn, who)
+        device_id, session = accounts.connect_assistant(conn, who, bearer(request) or "")
         return stamped({"token": session.token, "device_id": device_id, "path": assistant.MCP_PATH})
 
     # --- users (Admins) ------------------------------------------------------------------
@@ -790,8 +790,8 @@ def create_app(
     ) -> dict[str, Any]:
         """A device sends the bytes with an id it made; the server keeps the file and records the event (FR-INV-11).
 
-        Idempotent on the id, like push: a retry after a dropped connection finds the photo
-        already on the entity and writes nothing.
+        Idempotent on the id, like push: a retry after a dropped connection finds the upload
+        already on the log and writes nothing.
         """
         if not who.active:
             raise Deactivated("this account has been deactivated")

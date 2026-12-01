@@ -2559,7 +2559,8 @@ def set_user_active(user_id: str, active: StrictBool) -> dict[str, Any]:
     """Deactivate or reactivate an account (FR-USR-04).
 
     You cannot deactivate your own account (FR-USR-23), and the last Admin cannot be
-    deactivated (FR-USR-03). Admins only.
+    deactivated (FR-USR-03). Deactivating ends the unused invite and reset links they made (FR-USR-38).
+    Admins only.
     """
     with _open() as (conn, who):
         if active:
@@ -2578,14 +2579,16 @@ def unlock_user(user_id: str) -> dict[str, Any]:
 
 def set_user_role(user_id: str, role: accounts.Role) -> dict[str, Any]:
     """Change a person's role. You cannot drop your own Admin role (FR-USR-22), and the last Admin
-    cannot be demoted (FR-USR-03). Admins only."""
+    cannot be demoted (FR-USR-03). Demoting ends the unused invite and reset links they made
+    (FR-USR-38). Admins only."""
     with _open() as (conn, who):
         accounts.set_role(conn, who, user_id, role)
         return {"user": _user_brief(accounts.get_user(conn, user_id))}
 
 
 def update_user(user_id: str, fields: accounts.UserEdit) -> dict[str, Any]:
-    """Fix a person's name, email, or both (FR-USR-04). Give only what changes. Admins only."""
+    """Fix a person's name, email, or both (FR-USR-04). Give only what changes. A new email ends links
+    already sent; reset_link makes a new one. Admins only."""
     with _open() as (conn, who):
         accounts.edit_user(conn, who, user_id, fields)
         return {"user": {**_user_brief(accounts.get_user(conn, user_id)), "email": accounts.email_of(conn, user_id)}}

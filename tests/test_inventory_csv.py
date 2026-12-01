@@ -629,6 +629,62 @@ def test_an_escaped_name_round_trips_unchanged(db):
     assert plan.changes == []
 
 
+def test_a_unit_number_that_reads_as_a_formula_is_escaped_and_round_trips(db):
+    seeded(db)
+    events.append_server(db, ACTOR, "item", "evil", "created", {"parent_id": "tarp", "number": "=1+1"})
+    state = derived.snapshot(db)
+    text = inventory_csv.export(state)
+
+    plan = inventory_csv.plan(state, text)
+
+    assert rows_by_id(text)["evil"]["number"] == "'=1+1"
+    assert plan.errors == []
+    assert plan.adds == []
+    assert plan.changes == []
+
+
+def test_a_purchase_date_that_reads_as_a_formula_is_escaped_on_export(db):
+    seeded(db)
+    set_date(db, "stove", "=1+1")
+
+    by_id = rows_by_id(inventory_csv.export(derived.snapshot(db)))
+
+    assert by_id["stove"]["purchase_date"] == "'=1+1"
+
+
+@pytest.mark.parametrize("number", ["'-1", "''=1"])
+def test_a_quoted_formula_round_trips_unchanged(db, number):
+    seeded(db)
+    events.append_server(db, ACTOR, "item", "evil", "created", {"parent_id": "tarp", "number": number})
+    state = derived.snapshot(db)
+
+    plan = inventory_csv.plan(state, inventory_csv.export(state))
+
+    assert plan.errors == []
+    assert plan.changes == []
+
+
+def test_a_text_field_that_is_not_text_still_exports(db):
+    seeded(db)
+    events.append_server(db, ACTOR, "item", "odd", "created", {"name": "Odd"})
+    state = derived.snapshot(db)
+    state["item"]["odd"].update(sub_location=4, id=5)  # logged before the server checked types
+
+    by_id = rows_by_id(inventory_csv.export(state))
+
+    assert by_id["5"]["shelf"] == "4"
+
+
+def test_a_purchase_date_that_is_not_text_still_exports(db):
+    seeded(db)
+    state = derived.snapshot(db)
+    state["item"]["stove"]["purchase_date"] = 2021  # logged before the server checked types
+
+    by_id = rows_by_id(inventory_csv.export(state))
+
+    assert by_id["stove"]["purchase_date"] == "2021"
+
+
 def test_a_units_date_in_use_and_its_source_are_exported(db):
     seeded(db)
     set_date(db, "tarp", "2021-05-01")
@@ -652,7 +708,7 @@ def test_importing_the_export_does_not_copy_a_generics_date_onto_its_units(db):
     assert plan.changes == []
 
 
-def set_date(conn, item_id: str, value: str) -> None:
+def set_date(conn, item_id: str, value: object) -> None:
     payload = {"field": "purchase_date", "value": value, "old": None}
     events.append_server(conn, ACTOR, "item", item_id, "field_changed", payload)
 

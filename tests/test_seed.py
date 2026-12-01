@@ -194,7 +194,7 @@ def test_a_password_changed_in_the_app_is_left_alone(db, tmp_path):
     apply(db, tmp_path)
     user_id = accounts.user_id_of(db, "alex@example.org")
     assert user_id is not None
-    token = accounts._issue_link(db, user_id, "reset", accounts.now_ms())
+    token = accounts._issue_link(db, user_id, "reset", accounts.now_ms(), None)
     accounts.redeem(db, accounts.Redeem(token=token, password="chosen in the app", device_id="p"))
 
     assert apply(db, tmp_path) == []

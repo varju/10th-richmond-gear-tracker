@@ -170,7 +170,7 @@ def repair_raised(conn: sqlite3.Connection, ticket_id: str, item_id: str, descri
 
 
 def user_joined(conn: sqlite3.Connection, user_id: str) -> None:
-    """An invite link was redeemed for the first time. A reusable join link (built separately) calls this too."""
+    """An account got its first password, by an invite, reset or join link."""
     user = derived.get_entity(conn, "user", user_id) or {}
     row = conn.execute("SELECT email FROM accounts WHERE user_id = ?", (user_id,)).fetchone()
     email = row["email"] if row is not None else ""

@@ -18,6 +18,7 @@ import shutil
 import sqlite3
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 
 KEEP_DAYS = 30
@@ -54,23 +55,26 @@ def backup(db: str | Path, into: str | Path, keep_days: int = KEEP_DAYS, now: fl
     zipped = into / f"{PREFIX}{stamp}{SUFFIX}.part"
 
     try:
-        source = sqlite3.connect(db)
         try:
-            snapshot = sqlite3.connect(plain)
-            try:
-                # Both steps speak the same way when a page is wrong: they raise.
-                # A logically broken database, whose pages copy cleanly, is what
-                # the check is here for.
-                source.backup(snapshot)
-                result = snapshot.execute("PRAGMA integrity_check").fetchone()[0]
-            except sqlite3.DatabaseError as exc:
-                raise Corrupt(f"{db}: {exc}") from exc
-            finally:
-                snapshot.close()
-            if result != "ok":
-                raise Corrupt(f"{db}: {result}")
-        finally:
-            source.close()
+            # Read-only, so a wrong path fails instead of becoming a new empty database.
+            source = sqlite3.connect(Path(db).resolve().as_uri() + "?mode=ro", uri=True)
+            with closing(source):
+                if not source.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone():
+                    raise Corrupt(f"{db}: not a Gear Tracker database")
+                try:
+                    destination = sqlite3.connect(plain)
+                except sqlite3.OperationalError as exc:
+                    raise Corrupt(f"{plain}: {exc}") from exc
+                with closing(destination) as snapshot:
+                    # Both steps speak the same way when a page is wrong: they raise.
+                    # A logically broken database, whose pages copy cleanly, is what
+                    # the check is here for.
+                    source.backup(snapshot)
+                    result = snapshot.execute("PRAGMA integrity_check").fetchone()[0]
+        except sqlite3.DatabaseError as exc:
+            raise Corrupt(f"{db}: {exc}") from exc
+        if result != "ok":
+            raise Corrupt(f"{db}: {result}")
 
         with plain.open("rb") as raw, gzip.open(zipped, "wb") as out:
             shutil.copyfileobj(raw, out)
