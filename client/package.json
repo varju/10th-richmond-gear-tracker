@@ -42,6 +42,7 @@
   "overrides": {
     "workbox-build": {
       "glob": "^14.0.4"
-    }
+    },
+    "tar": "^8.0.0"
   }
 }
