@@ -272,12 +272,13 @@ known event replayed on top, recomputed on each change; at this size that is che
 correct. Every event this device records is stamped with the current clock offset (NFR-DATA-13) and marked unsent until
 the server confirms it. An event the server rejects is kept for the record and no longer replayed.
 
-Each sync pushes first, then pulls until a page comes back empty. On a 410 it bootstraps again; unsent work survives a
-bootstrap and is replayed on top of the new snapshot. After a `late-event` 410 its sent events stay too, marked as
-inside the snapshot: history for the timeline, the waiting check-outs (FR-OUT-05) and the name suggestions, never
-replayed. Any other 410 drops them, since a restored or replaced database may not hold them. After a sync, events older
-than 90 days that the server has already sequenced are folded into the snapshot (NFR-DATA-03). Nothing unsent is ever
-folded.
+Each sync pushes first, then pulls until a page comes back empty. The server records each pushed event as the signed-in
+user's, so what one person left unsent goes up under whoever signs in on the device next. On a 410 it bootstraps again;
+unsent work survives a bootstrap and is replayed on top of the new snapshot. After a `late-event` 410 its sent events
+stay too, marked as inside the snapshot: history for the timeline, the waiting check-outs (FR-OUT-05) and the name
+suggestions, never replayed. Any other 410 drops them, since a restored or replaced database may not hold them. After a
+sync, events older than 90 days that the server has already sequenced are folded into the snapshot (NFR-DATA-03).
+Nothing unsent is ever folded.
 
 Leaving a screen that holds a draft asks first: save, discard, or keep editing (FR-INV-20). Each form registers its
 draft through one hook, and every exit goes through one guard that either runs at once or waits for the answer. The

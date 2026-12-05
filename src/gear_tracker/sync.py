@@ -102,8 +102,9 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
     """Take a batch of events from one device. Idempotent on event id, so a resend after a 503 is safe.
 
     A deactivated account is still allowed here, and only here (FR-OFF-06).
-    Every event is attributed to the signed-in user and device; the server
-    does not take the device's word for either.
+    Every event is recorded as the signed-in user's, whatever its actor_id says,
+    so what one person left unsent goes up under whoever signs in on that device
+    next. An event naming another device is refused.
     """
     now = now_ms() if now is None else now
     try:
@@ -126,8 +127,7 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
             rejected.append({"id": None, "reason": "event must be a JSON object"})
             continue
         try:
-            if incoming.get("actor_id") != principal.user_id:
-                raise Rejected("actor_id must be the signed-in user")
+            incoming = _as_signed_in(incoming, principal.user_id)
             if incoming.get("device_id") != principal.device_id:
                 raise Rejected("device_id must be this device")
             seen = events.get(conn, incoming["id"]) if isinstance(incoming.get("id"), str) else None
@@ -209,6 +209,29 @@ def _is_fold(conn: sqlite3.Connection, source_id: Any, target_id: Any) -> bool:
         return not _has_units(conn, source_id)
     target = derived.get_entity(conn, "item", target_id) or {}
     return bool(target.get("pool"))
+
+
+# Pool events that mean the actor's own lots when they name no holder (replay.py).
+_HOLDER_DEFAULTS_TO_ACTOR = frozenset({"checked_in", "pool_missing", "cleaning_started", "cleaning_ended"})
+
+
+def _as_signed_in(incoming: dict[str, Any], user_id: str) -> dict[str, Any]:
+    """The event as `user_id`'s. A pool event that meant its recorder's own lots names them instead."""
+    actor = incoming.get("actor_id")
+    if actor == user_id:
+        return incoming
+    event = {**incoming, "actor_id": user_id}
+    payload = incoming.get("payload")
+    if (
+        isinstance(actor, str)
+        and actor
+        and incoming.get("type") in _HOLDER_DEFAULTS_TO_ACTOR
+        and isinstance(payload, dict)
+        and payload.get("count") is not None
+        and payload.get("holder_id") is None
+    ):
+        event["payload"] = {**payload, "holder_id": actor}
+    return event
 
 
 def _check_entity_rules(conn: sqlite3.Connection, principal: Principal, incoming: dict[str, Any]) -> None:

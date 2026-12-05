@@ -130,18 +130,6 @@ On the fifth try the account stays locked.
 
 Code: [`sign_in` and `_succeed`](../src/gear_tracker/accounts.py).
 
-## Signing in as someone else retires pending records
-
-The server can revoke a session while it still has unsent work. Sync clears the invalid token and retains the
-device-wide queue. Signing in as another user then sends the previous user's records with the new token. The server
-correctly refuses the actor mismatch, but the client marks the records permanently rejected.
-
-**Considered:** scope pending uploads to their originating account so the original user can resume sending them after
-signing back in.
-
-Code: [Pending queue](../client/src/lib/store.ts), [sign-in](../client/src/ui/SignIn.tsx),
-[sync and credential clearing](../client/src/lib/sync.ts), [actor check](../src/gear_tracker/sync.py).
-
 ## Joining with the server's device ID leaves a half-made join
 
 A join with the device ID `server` is refused only after the account and password are saved. No "new account" mail is

@@ -45,6 +45,12 @@ def own(principal: Principal, **overrides) -> dict:
     return incoming(**{"actor_id": principal.user_id, "device_id": principal.device_id, **overrides})
 
 
+def stored(db, event: dict) -> events.Event:
+    found = events.get(db, event["id"])
+    assert found is not None
+    return found
+
+
 # --- push ---------------------------------------------------------------------
 
 
@@ -180,11 +186,56 @@ def test_events_are_attributed_to_the_credential_not_the_payload(db):
 
     result = push(db, ALICE, batch(ALICE, forged_actor, forged_device), now=T0)
 
-    assert result["accepted"] == []
-    assert [r["reason"] for r in result["rejected"]] == [
-        "actor_id must be the signed-in user",
-        "device_id must be this device",
-    ]
+    assert result["accepted"] == [forged_actor["id"]]
+    assert stored(db, forged_actor).actor_id == "alice"
+    assert [r["reason"] for r in result["rejected"]] == ["device_id must be this device"]
+
+
+def test_what_someone_else_left_on_the_device_goes_up_as_the_signed_in_user(db):
+    bowls = own(ALICE, type="created", payload={"name": "Bowls", "generic": True, "pool": True, "quantity": 20})
+    taken = own(ALICE, device_seq=2, actor_id="bob", type="checked_out", payload={"holder_id": "bob", "count": 5})
+    returned = own(ALICE, device_seq=3, actor_id="bob", type="checked_in", payload={"count": 2})
+
+    result = push(db, ALICE, batch(ALICE, bowls, taken, returned), now=T0)
+
+    assert result["accepted"] == [bowls["id"], taken["id"], returned["id"]]
+    assert stored(db, taken).actor_id == "alice"
+    assert stored(db, returned).actor_id == "alice"
+    assert stored(db, returned).payload["holder_id"] == "bob"
+    assert snapshot(db)["item"]["tent-1"]["pool_out"] == {"bob": 3}
+
+
+def test_a_pool_event_naming_its_holder_keeps_it(db):
+    bowls = own(ALICE, type="created", payload={"name": "Bowls", "generic": True, "pool": True, "quantity": 20})
+    out = own(ALICE, device_seq=2, type="checked_out", payload={"holder_id": "carol", "count": 4})
+    back = own(ALICE, device_seq=3, actor_id="bob", type="checked_in", payload={"holder_id": "carol", "count": 1})
+    tent = own(ALICE, device_seq=4, entity_id="tent-2", type="created", payload={"name": "Tent"})
+    tent_out = own(ALICE, device_seq=5, entity_id="tent-2", type="checked_out", payload={"holder_id": "bob"})
+    tent_in = own(ALICE, device_seq=6, actor_id="bob", entity_id="tent-2", type="checked_in", payload={})
+
+    result = push(db, ALICE, batch(ALICE, bowls, out, back, tent, tent_out, tent_in), now=T0)
+
+    assert result["rejected"] == []
+    assert stored(db, back).payload["holder_id"] == "carol"
+    assert stored(db, tent_in).payload["holder_id"] is None
+
+
+def test_a_re_attributed_event_is_checked_against_the_signed_in_users_role(db):
+    tent = own(BOB, type="created", payload={"name": "Tent"})
+    push(db, BOB, batch(BOB, tent), now=T0)
+    gone = own(
+        BOB,
+        device_seq=2,
+        actor_id="alice",
+        type="field_changed",
+        payload={"field": "deleted", "value": True, "old": None},
+    )
+    mine = own(BOB, device_seq=3, type="field_changed", payload={"field": "name", "value": "Big tent", "old": "Tent"})
+
+    result = push(db, BOB, batch(BOB, gone, mine), now=T0)
+
+    assert result["accepted"] == [mine["id"]]
+    assert [r["reason"] for r in result["rejected"]] == ["items are deleted by an Admin"]
 
 
 def test_push_from_the_wrong_device_is_refused_whole(db):
