@@ -142,15 +142,10 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
             incoming = _as_signed_in(incoming, principal.user_id)
             if incoming.get("device_id") != principal.device_id:
                 raise Rejected("device_id must be this device")
-            seen = events.get(conn, incoming["id"]) if isinstance(incoming.get("id"), str) else None
-            if seen is not None:
-                # A resend of what is already stored stands, whatever has happened since.
-                accepted.append(seen.id)
-                continue
-            _check_entity_rules(conn, principal, incoming)
-            stored = events.append(conn, incoming, received_at=now)
+            stored, fresh = _check_and_store(conn, principal, incoming, now)
             accepted.append(stored.id)
-            _follow_up(conn, stored, measured_offset, now)
+            if fresh:
+                _follow_up(conn, stored, measured_offset, now)
         except Rejected as exc:
             rejected.append({"id": incoming.get("id"), "reason": exc.reason})
             logger.warning(
@@ -168,7 +163,7 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
                 # stored earlier in this batch are found by id when the device sends it again.
                 logger.warning("push from device %s deferred: %s", principal.device_id, exc)
                 raise Unavailable(BUSY) from None
-            # A bad one is a rejection, not a 500 for the whole batch. events.append rolls back
+            # A bad one is a rejection, not a 500 for the whole batch. _check_and_store rolls back
             # its own work on the way out, so the connection is clean for the next event.
             rejected.append({"id": incoming.get("id"), "reason": "the server could not store this event"})
             logger.exception(
@@ -184,6 +179,42 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
             logger.warning("push from device %s deferred: the transaction was lost", principal.device_id)
             raise Unavailable(BUSY)
     return {"accepted": accepted, "rejected": rejected, "log_id": log_id(conn), "server_time": now}
+
+
+def _stored(conn: sqlite3.Connection, incoming: dict[str, Any]) -> events.Event | None:
+    return events.get(conn, incoming["id"]) if isinstance(incoming.get("id"), str) else None
+
+
+def _check_and_store(
+    conn: sqlite3.Connection, principal: Principal, incoming: dict[str, Any], received_at: int
+) -> tuple[events.Event, bool]:
+    """The stored event, and whether this call stored it.
+
+    A resend of what is already stored stands, whatever has happened since, and takes no lock.
+    Otherwise the resend check, the entity rules and the append share one write lock, so two pushes
+    cannot both pass a check only one may.
+    """
+    if (seen := _stored(conn, incoming)) is not None:
+        return seen, False
+    nested = conn.in_transaction
+    conn.execute("SAVEPOINT push_event" if nested else "BEGIN IMMEDIATE")
+    try:
+        if (seen := _stored(conn, incoming)) is not None:
+            conn.execute("RELEASE push_event" if nested else "COMMIT")
+            return seen, False
+        _check_entity_rules(conn, principal, incoming)
+        stored = events.append(conn, incoming, received_at=received_at)
+        conn.execute("RELEASE push_event" if nested else "COMMIT")
+        return stored, True
+    except BaseException:
+        # A disk error can end the whole transaction, leaving nothing to roll back to.
+        if conn.in_transaction:
+            if nested:
+                conn.execute("ROLLBACK TO push_event")
+                conn.execute("RELEASE push_event")
+            else:
+                conn.execute("ROLLBACK")
+        raise
 
 
 def _is_pool(conn: sqlite3.Connection, item_id: Any) -> bool:

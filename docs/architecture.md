@@ -145,11 +145,12 @@ It never drops an event it has not yet pushed (NFR-DATA-03).
 **Push** is idempotent on event `id`, so a retry after a dropped connection is safe. Events are batched into one
 request, never one call per event (NFR-PERF-05). A day's work is about 100 events and roughly 30 KB, so the 5-second
 target (NFR-PERF-04) is spent on round trips, not payload. Anything the server refuses comes back in `rejected` with a
-reason; the device keeps it and shows it rather than dropping it (NFR-DATA-01). A database that cannot take the write in
-time (a lock held past the busy timeout, a full disk) fails the whole push with HTTP 503 `unavailable`. That is not a
-refusal: the device keeps everything unsent and retries with back-off, and events stored before the failure are matched
-by id. Work after an event is stored (the drift flag, the email, closing a deleted ticket) is logged if it fails; it
-never turns a stored event into a rejection.
+reason; the device keeps it and shows it rather than dropping it (NFR-DATA-01). Each event's rules are checked inside
+the write transaction that stores it, so two pushes binding one sticker cannot both pass. A database that cannot take
+the write in time (a lock held past the busy timeout, a full disk) fails the whole push with HTTP 503 `unavailable`.
+That is not a refusal: the device keeps everything unsent and retries with back-off, and events stored before the
+failure are matched by id. Work after an event is stored (the drift flag, the email, closing a deleted ticket) is logged
+if it fails; it never turns a stored event into a rejection.
 
 **Pull** is a cursor over `seq`, a server counter assigned inside the insert transaction. It is not a cursor over
 `received_at`: two events can share a timestamp, and an event can commit after a later one has already been read, so a

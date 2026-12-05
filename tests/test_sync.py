@@ -103,6 +103,20 @@ def test_a_rejection_does_not_block_the_events_behind_it(db):
     assert result["accepted"] == [good["id"]]
 
 
+def test_a_rejection_inside_a_callers_transaction_leaves_it_open(db):
+    bad = own(ALICE, device_seq=1, entity_type="location", entity_id="loc-1", type="created", payload={"name": "Hut"})
+    good = own(ALICE, device_seq=2)
+
+    db.execute("BEGIN IMMEDIATE")
+    result = push(db, ALICE, batch(ALICE, bad, good), now=T0)
+    assert db.in_transaction
+    db.execute("ROLLBACK")
+
+    assert result["accepted"] == [good["id"]]
+    assert [r["reason"] for r in result["rejected"]] == ["locations are an Admin's job"]
+    assert events.get(db, good["id"]) is None
+
+
 def test_the_same_push_replayed_twice_changes_nothing(db):
     body = batch(ALICE, own(ALICE, device_seq=1, type="created", payload={"name": "Tent"}), own(ALICE, device_seq=2))
 
@@ -178,6 +192,71 @@ def test_a_failure_after_the_store_does_not_refuse_the_event(db, caplog):
     assert result["rejected"] == []
     assert events.get(db, event["id"]) is not None
     assert any(r.levelname == "ERROR" for r in caplog.records)
+
+
+def test_two_devices_binding_one_code_at_once_store_one_binding(db, db_path):
+    events.append_server(db, "alice", "code", "ABCDEFGH23", "created", {}, now=T0)
+    mine = own(ALICE, entity_type="code", entity_id="ABCDEFGH23", type="code_bound", payload={"item_id": "tent-1"})
+    theirs = own(BOB, entity_type="code", entity_id="ABCDEFGH23", type="code_bound", payload={"item_id": "tent-2"})
+    other = connect(db_path)
+    raced: list[dict] = []
+
+    def interleave(statement: str) -> None:
+        if statement.startswith("BEGIN") and not raced:
+            raced.append(push(other, BOB, batch(BOB, theirs), now=T0))
+
+    db.set_trace_callback(interleave)
+    try:
+        result = push(db, ALICE, batch(ALICE, mine), now=T0)
+    finally:
+        db.set_trace_callback(None)
+        other.close()
+
+    assert len(raced) == 1
+    assert raced[0]["accepted"] == [theirs["id"]]
+    assert result["accepted"] == []
+    assert [r["reason"] for r in result["rejected"]] == ["this code is already on an item"]
+    assert events.get(db, mine["id"]) is None
+    code = derived.get_entity(db, "code", "ABCDEFGH23")
+    assert code is not None
+    assert code["item_id"] == "tent-2"
+
+
+def test_a_resend_racing_its_first_send_is_accepted(db, db_path):
+    events.append_server(db, "alice", "code", "ABCDEFGH23", "created", {}, now=T0)
+    bind = own(ALICE, entity_type="code", entity_id="ABCDEFGH23", type="code_bound", payload={"item_id": "tent-1"})
+    other = connect(db_path)
+    raced: list[dict] = []
+
+    def interleave(statement: str) -> None:
+        if statement.startswith("BEGIN") and not raced:
+            raced.append(push(other, ALICE, batch(ALICE, bind), now=T0))
+
+    db.set_trace_callback(interleave)
+    try:
+        result = push(db, ALICE, batch(ALICE, bind), now=T0)
+    finally:
+        db.set_trace_callback(None)
+        other.close()
+
+    for r in (raced[0], result):
+        assert r["accepted"] == [bind["id"]]
+        assert r["rejected"] == []
+    assert db.execute("SELECT count(*) FROM events WHERE id = ?", (bind["id"],)).fetchone()[0] == 1
+
+
+def test_a_resend_of_a_stored_event_does_not_wait_for_the_write_lock(db, db_path):
+    event = own(ALICE)
+    push(db, ALICE, batch(ALICE, event), now=T0)
+    other = connect(db_path)
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        result = push(db, ALICE, batch(ALICE, event), now=T0)
+    finally:
+        other.execute("ROLLBACK")
+        other.close()
+
+    assert result["accepted"] == [event["id"]]
 
 
 def test_events_are_attributed_to_the_credential_not_the_payload(db):

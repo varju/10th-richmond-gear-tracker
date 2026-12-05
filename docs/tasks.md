@@ -67,15 +67,15 @@ A device that sends another device's event id is told it was accepted, though no
 
 Code: [Server push](../src/gear_tracker/sync.py).
 
-## Two devices can bind the same sticker
+## A late sticker bind is checked against today's state
 
-Push checks whether the code is unbound before the append starts its write transaction. Two concurrent requests can both
-read the same unbound state and both commit. Replay picks a binding in effective-time order, leaving one client with a
-successful confirmation for a sticker that opens the other item.
+Push checks `code_bound` and `code_released` against the code's state now, but replay applies them in effective-time
+order. A phone offline since before a code was bound to P and later released can bind it to a tent in between. The
+server accepts, replay ends with the code released, and the phone was told it worked.
 
-**Considered:** run the check and append under the same write transaction.
+**Considered:** refuse a bind or release that sorts before the code's latest bind or release.
 
-Code: [Push ordering, binding rules](../src/gear_tracker/sync.py), [append transaction](../src/gear_tracker/events.py).
+Code: [Binding rules](../src/gear_tracker/sync.py).
 
 ## A counted stack can be deleted while out
 
