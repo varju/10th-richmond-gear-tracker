@@ -97,6 +97,17 @@ _RETRYABLE = {
     sqlite3.SQLITE_CANTOPEN,
 }
 
+BUSY = "the server is busy; try again shortly"
+
+
+def retryable(exc: BaseException) -> bool:
+    """A lock held past the busy timeout, or the disk: nothing is wrong with the write itself."""
+    return (
+        isinstance(exc, sqlite3.OperationalError)
+        and exc.sqlite_errorcode is not None
+        and exc.sqlite_errorcode & 0xFF in _RETRYABLE
+    )
+
 
 def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | None = None) -> dict[str, Any]:
     """Take a batch of events from one device. Idempotent on event id, so a resend after a 503 is safe.
@@ -122,6 +133,7 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
     measured_offset = now - batch.client_time - half_trip
     accepted: list[str] = []
     rejected: list[dict[str, Any]] = []
+    owned = conn.in_transaction
     for incoming in batch.events:
         if not isinstance(incoming, dict):
             rejected.append({"id": None, "reason": "event must be a JSON object"})
@@ -151,15 +163,11 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
                 exc.reason,
             )
         except Exception as exc:
-            if (
-                isinstance(exc, sqlite3.OperationalError)
-                and exc.sqlite_errorcode is not None
-                and exc.sqlite_errorcode & 0xFF in _RETRYABLE
-            ):
+            if retryable(exc):
                 # Locked past the busy timeout, or the disk: nothing is wrong with the event. Events
                 # stored earlier in this batch are found by id when the device sends it again.
                 logger.warning("push from device %s deferred: %s", principal.device_id, exc)
-                raise Unavailable("the server is busy; try again shortly") from None
+                raise Unavailable(BUSY) from None
             # A bad one is a rejection, not a 500 for the whole batch. events.append rolls back
             # its own work on the way out, so the connection is clean for the next event.
             rejected.append({"id": incoming.get("id"), "reason": "the server could not store this event"})
@@ -171,6 +179,10 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
                 incoming.get("entity_id"),
                 principal.device_id,
             )
+        if owned and not conn.in_transaction:
+            # A disk error ended the caller's transaction, so what it holds is gone.
+            logger.warning("push from device %s deferred: the transaction was lost", principal.device_id)
+            raise Unavailable(BUSY)
     return {"accepted": accepted, "rejected": rejected, "log_id": log_id(conn), "server_time": now}
 
 

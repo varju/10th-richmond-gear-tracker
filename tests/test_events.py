@@ -7,7 +7,17 @@ import sqlite3
 import pytest
 
 from gear_tracker.db import connect
-from gear_tracker.events import ENTITY_TYPES, Rejected, append, get, in_replay_order, is_https, since, validate
+from gear_tracker.events import (
+    ENTITY_TYPES,
+    Rejected,
+    append,
+    append_server,
+    get,
+    in_replay_order,
+    is_https,
+    since,
+    validate,
+)
 from gear_tracker.ulid import new_ulid
 from tests.factories import T0, incoming
 
@@ -658,3 +668,31 @@ def test_id_names_the_record_not_a_field():
         validate(change("item", "id", "other"))
     with pytest.raises(Rejected, match="id names the record"):
         validate(change("category", "id", "other"))
+
+
+def test_server_events_racing_for_a_number_are_both_stored(db, db_path):
+    other = connect(db_path)
+    raced = []
+
+    def cut_in(statement: str) -> None:
+        if statement.startswith("BEGIN") and not raced:
+            raced.append(append_server(other, new_ulid(), "location", new_ulid(), "created", {"name": "Hut"}))
+
+    db.set_trace_callback(cut_in)
+    try:
+        first = append_server(db, new_ulid(), "location", new_ulid(), "created", {"name": "Shed"})
+    finally:
+        db.set_trace_callback(None)
+        other.close()
+    assert len(raced) == 1
+    assert (raced[0].device_seq, first.device_seq) == (1, 2)
+    assert get(db, first.id) is not None
+    assert get(db, raced[0].id) is not None
+
+
+def test_a_server_event_rolls_back_with_its_callers_transaction(db):
+    db.execute("BEGIN IMMEDIATE")
+    gone = append_server(db, new_ulid(), "location", new_ulid(), "created", {"name": "Shed"})
+    db.execute("ROLLBACK")
+    assert get(db, gone.id) is None
+    assert append_server(db, new_ulid(), "location", new_ulid(), "created", {"name": "Hut"}).device_seq == 1

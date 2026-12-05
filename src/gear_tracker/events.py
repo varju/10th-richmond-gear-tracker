@@ -859,11 +859,13 @@ def append(conn: sqlite3.Connection, incoming: Any, received_at: int | None = No
         conn.execute("RELEASE append_event" if nested else "COMMIT")
         return stored
     except BaseException:
-        if nested:
-            conn.execute("ROLLBACK TO append_event")
-            conn.execute("RELEASE append_event")
-        else:
-            conn.execute("ROLLBACK")
+        # A disk error can end the whole transaction, leaving nothing to roll back to.
+        if conn.in_transaction:
+            if nested:
+                conn.execute("ROLLBACK TO append_event")
+                conn.execute("RELEASE append_event")
+            else:
+                conn.execute("ROLLBACK")
         raise
 
 
@@ -882,27 +884,40 @@ def append_server(
 ) -> Event:
     """Record something the server did, on the same log and under the same rules as a device."""
     now = now_ms() if now is None else now
-    # One statement, so two requests cannot take the same number. A burned
-    # number on a later failure is a gap, and gaps are allowed.
-    seq = conn.execute(
-        "UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'server_seq' RETURNING CAST(value AS INTEGER)"
-    ).fetchone()[0]
-    return append(
-        conn,
-        {
-            "id": new_ulid(now),
-            "entity_type": entity_type,
-            "entity_id": entity_id,
-            "type": type,
-            "actor_id": actor_id,
-            "device_id": SERVER_DEVICE,
-            "device_seq": seq,
-            "occurred_at": now,
-            "clock_offset": 0,
-            "payload": payload,
-        },
-        received_at=now,
-    )
+    # Numbered inside the write, so a later number cannot be stored first.
+    nested = conn.in_transaction
+    conn.execute("SAVEPOINT append_server" if nested else "BEGIN IMMEDIATE")
+    try:
+        seq = conn.execute(
+            "UPDATE meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'server_seq' "
+            "RETURNING CAST(value AS INTEGER)"
+        ).fetchone()[0]
+        stored = append(
+            conn,
+            {
+                "id": new_ulid(now),
+                "entity_type": entity_type,
+                "entity_id": entity_id,
+                "type": type,
+                "actor_id": actor_id,
+                "device_id": SERVER_DEVICE,
+                "device_seq": seq,
+                "occurred_at": now,
+                "clock_offset": 0,
+                "payload": payload,
+            },
+            received_at=now,
+        )
+        conn.execute("RELEASE append_server" if nested else "COMMIT")
+        return stored
+    except BaseException:
+        if conn.in_transaction:
+            if nested:
+                conn.execute("ROLLBACK TO append_server")
+                conn.execute("RELEASE append_server")
+            else:
+                conn.execute("ROLLBACK")
+        raise
 
 
 def dump_payload(payload: dict[str, Any]) -> str:

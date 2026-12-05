@@ -47,6 +47,7 @@ import base64
 import datetime
 import functools
 import json
+import logging
 import sqlite3
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
@@ -96,6 +97,8 @@ from gear_tracker.ratelimit import RateLimit
 from gear_tracker.replay import cleaner_key
 from gear_tracker.sync import Principal
 from gear_tracker.ulid import is_ulid, new_ulid
+
+logger = logging.getLogger(__name__)
 
 MCP_PATH = "/mcp"
 
@@ -162,10 +165,9 @@ def _state(conn: sqlite3.Connection) -> dict[str, Any]:
 def _next_seq(conn: sqlite3.Connection, device_id: str, count: int) -> int:
     """Reserve `count` device_seq numbers and return the last of them.
 
-    One statement does the reserving, so two calls cannot take the same number.
-    A number burned by a later failure is a gap, and gaps are allowed. The row
-    starts from the log, so a counter that was never written still lands above
-    anything the device already sent.
+    The caller holds the write transaction. The row starts from the log, so a
+    counter that was never written still lands above anything the device
+    already sent.
     """
     key = f"device_seq:{device_id}"
     if conn.execute("SELECT 1 FROM meta WHERE key = ?", (key,)).fetchone() is None:
@@ -189,34 +191,42 @@ def _draft(entity_type: str, entity_id: str, type: str, payload: dict[str, Any],
     }
 
 
-_MAYBE_SAVED = "Some changes may already be saved, so check before trying again"
-
-
 def _push(conn: sqlite3.Connection, who: Principal, drafts: list[dict[str, Any]]) -> None:
-    """Events from a tool, through the push a device uses (FR-MCP-05). A refusal is the tool's error."""
+    """Events from a tool, through the push a device uses (FR-MCP-05). All are stored, or none.
+
+    A refusal is the tool's error.
+    """
     if not drafts:
         return
     now = now_ms()
-    last = _next_seq(conn, who.device_id, len(drafts))
-    first = last - len(drafts) + 1
-    batch = [
-        {
-            **draft,
-            "actor_id": who.user_id,
-            "device_id": who.device_id,
-            "device_seq": first + offset,
-            "occurred_at": now,
-            "clock_offset": 0,
-        }
-        for offset, draft in enumerate(drafts)
-    ]
     try:
+        conn.execute("BEGIN IMMEDIATE")
+        last = _next_seq(conn, who.device_id, len(drafts))
+        first = last - len(drafts) + 1
+        batch = [
+            {
+                **draft,
+                "actor_id": who.user_id,
+                "device_id": who.device_id,
+                "device_seq": first + offset,
+                "occurred_at": now,
+                "clock_offset": 0,
+            }
+            for offset, draft in enumerate(drafts)
+        ]
         result = sync.push(conn, who, {"device_id": who.device_id, "client_time": now, "events": batch}, now)
-    except Unavailable:
-        raise Unavailable(_MAYBE_SAVED) from None
-    if result["rejected"]:
-        reason = result["rejected"][0]["reason"]
-        raise BadRequest(f"{reason}. {_MAYBE_SAVED}" if result["accepted"] else reason)
+        if not conn.in_transaction:
+            raise Unavailable(sync.BUSY)
+        if result["rejected"]:
+            raise BadRequest(result["rejected"][0]["reason"])
+        conn.execute("COMMIT")
+    except BaseException as exc:
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
+        if sync.retryable(exc):
+            logger.warning("assistant write for device %s deferred: %s", who.device_id, exc)
+            raise Unavailable(sync.BUSY) from None
+        raise
 
 
 def _changes(before: dict[str, Any], patch: dict[str, Any]) -> list[tuple[str, Any, Any]]:

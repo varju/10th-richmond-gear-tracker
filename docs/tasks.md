@@ -77,19 +77,6 @@ successful confirmation for a sticker that opens the other item.
 
 Code: [Push ordering, binding rules](../src/gear_tracker/sync.py), [append transaction](../src/gear_tracker/events.py).
 
-## Concurrent server writes lose events
-
-`append_server` allocates a sequence number before opening the append transaction. A second request can allocate and
-commit a higher sequence while the first is between those operations, causing append to reject the first as out of
-order. Found reports and other server-originated writes use this path. Assistant calls sharing one device ID have the
-same gap around batch sequence reservation, and a partially accepted batch can report the whole tool call as failed.
-
-**Considered:** allocate and append under the same transaction, with an explicit atomicity policy for assistant
-operations that write several events.
-
-Code: [Server allocation, sequence check](../src/gear_tracker/events.py),
-[assistant allocation and push](../src/gear_tracker/assistant.py).
-
 ## A counted stack can be deleted while out
 
 The Edit item screen and the delete action both check `status === "out"`. Pools keep status `in` and track holders

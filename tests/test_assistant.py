@@ -8,9 +8,13 @@ raw JSON-RPC and once with the SDK's own client.
 from __future__ import annotations
 
 import base64
+import contextlib
 import email
 import json
+import shutil
 import socket
+import sqlite3
+from functools import partial
 from typing import TypedDict
 
 import anyio
@@ -26,9 +30,10 @@ from mcp.types import TextContent
 
 from gear_tracker import accounts, assistant, derived, events, notify, views
 from gear_tracker.app import create_app
-from gear_tracker.db import open_db
-from gear_tracker.errors import ApiError, BadRequest, Conflict, Forbidden, NotFound
+from gear_tracker.db import connect, open_db
+from gear_tracker.errors import ApiError, BadRequest, Conflict, Forbidden, NotFound, Unavailable
 from gear_tracker.sync import Principal
+from gear_tracker.ulid import new_ulid
 
 RPC = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
@@ -2932,3 +2937,121 @@ def test_a_unit_made_single_keeps_its_own_capacity(db_path, tools):
     assistant.update_item(unit, assistant.ItemFields(capacity=assistant.Weight(value=30, unit="lb")))
     assistant.make_single(generic)
     assert entity(db_path, "item", unit)["capacity"] == {"value": 30, "unit": "lb"}
+
+
+def test_assistant_calls_racing_on_one_device_are_both_stored(db_path, who):
+    mine, other = connect(db_path), connect(db_path)
+    raced: list[bool] = []
+
+    def cut_in(statement: str) -> None:
+        if statement.startswith("BEGIN") and not raced:
+            assistant._push(other, who, [assistant._draft("category", new_ulid(), "created", {"name": "Stoves"})])
+            raced.append(True)
+
+    mine.set_trace_callback(cut_in)
+    try:
+        assistant._push(mine, who, [assistant._draft("category", new_ulid(), "created", {"name": "Packs"})])
+    finally:
+        mine.set_trace_callback(None)
+        mine.close()
+        other.close()
+    assert raced == [True]
+    assert [e["device_seq"] for e in logged(db_path) if e["device_id"] == DEVICE] == [1, 2]
+
+
+def test_a_refused_event_stores_none_of_the_tool_call(db_path, who):
+    with open_db(db_path) as conn:
+        with pytest.raises(BadRequest) as refused:
+            assistant._push(
+                conn,
+                who,
+                [
+                    assistant._draft("category", new_ulid(), "created", {"name": "Packs"}),
+                    assistant._draft("location", new_ulid(), "created", {"name": "Hut"}),
+                ],
+            )
+        assert refused.value.message == "locations are an Admin's job"
+        assert logged(db_path) == []
+        assistant._push(conn, who, [assistant._draft("category", new_ulid(), "created", {"name": "Packs"})])
+        assert [e["device_seq"] for e in logged(db_path)] == [1]
+        assert conn.in_transaction is False
+
+
+def test_a_busy_database_stores_none_of_the_tool_call(db_path, who):
+    holder = connect(db_path)
+    holder.execute("BEGIN IMMEDIATE")
+    with open_db(db_path) as conn:
+        conn.execute("PRAGMA busy_timeout = 0")
+        try:
+            with pytest.raises(Unavailable) as busy:
+                assistant._push(conn, who, [assistant._draft("category", new_ulid(), "created", {"name": "Packs"})])
+        finally:
+            holder.execute("ROLLBACK")
+            holder.close()
+        assert busy.value.message == "the server is busy; try again shortly"
+        assert logged(db_path) == []
+        assert conn.in_transaction is False
+
+
+def test_a_full_disk_stores_none_of_the_tool_call_and_the_next_call_lands(db_path, who):
+    with open_db(db_path) as conn:
+        pages = conn.execute("PRAGMA page_count").fetchone()[0]
+        conn.execute(f"PRAGMA max_page_count = {pages}")
+        drafts = [assistant._draft("category", new_ulid(), "created", {"name": f"Tents {n}" * 40}) for n in range(30)]
+        with pytest.raises(Unavailable) as full:
+            assistant._push(conn, who, drafts)
+        assert full.value.message == "the server is busy; try again shortly"
+        assert conn.in_transaction is False
+        assert logged(db_path) == []
+        conn.execute("PRAGMA max_page_count = 1000000")
+        assistant._push(conn, who, [assistant._draft("category", new_ulid(), "created", {"name": "Packs"})])
+    assert [e["device_seq"] for e in logged(db_path)] == [1]
+
+
+def _note_follow_up(seen: list[str], sql: str) -> None:
+    if sql.startswith("SAVEPOINT append_server"):
+        seen.append(sql)
+
+
+def _fill(conn, size):
+    """Append server events of one size until the disk is full."""
+    try:
+        while True:
+            events.append_server(conn, ALICE, "location", new_ulid(), "created", {"name": "x" * size})
+    except sqlite3.OperationalError:
+        pass
+
+
+def test_a_full_disk_in_a_follow_up_stores_none_of_the_tool_call_and_the_next_call_lands(db_path, who, tmp_path):
+    ticket = new_ulid()
+    with open_db(db_path) as conn:
+        events.append_server(conn, ALICE, "user", ALICE, "created", {"name": "Alice", "role": "user", "active": True})
+        events.append_server(conn, ALICE, "repair", ticket, "created", {"item_id": new_ulid(), "description": "Torn"})
+        conn.execute(f"PRAGMA max_page_count = {conn.execute('PRAGMA page_count').fetchone()[0]}")
+        for size in (4000, 400):
+            _fill(conn, size)
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+
+    # What is left holds the first event and not the follow-up: a first event of the right size finds it.
+    gone = assistant._draft("repair", ticket, "field_changed", {"field": "deleted", "value": True, "old": None})
+    for pad in range(0, 600, 2):
+        copy = tmp_path / f"copy{pad}.db"
+        shutil.copy(db_path, copy)
+        with open_db(copy) as trial:
+            trial.execute(f"PRAGMA max_page_count = {trial.execute('PRAGMA page_count').fetchone()[0]}")
+            reached: list[str] = []
+            trial.set_trace_callback(partial(_note_follow_up, reached))
+            first = assistant._draft("category", new_ulid(), "created", {"name": "x" * pad})
+            last = assistant._draft("category", new_ulid(), "created", {"name": "Last"})
+            with contextlib.suppress(Unavailable):
+                assistant._push(trial, who, [first, gone, last])
+            trial.set_trace_callback(None)
+            if not reached:
+                continue
+            assert trial.in_transaction is False
+            assert [e for e in logged(copy) if e["device_id"] == DEVICE] == []
+            trial.execute("PRAGMA max_page_count = 1000000")
+            assistant._push(trial, who, [assistant._draft("category", new_ulid(), "created", {"name": "P"})])
+            assert [e["device_seq"] for e in logged(copy) if e["device_id"] == DEVICE] == [1]
+            return
+    pytest.fail("never reached a full disk inside the follow-up")
