@@ -81,7 +81,7 @@ from gear_tracker import (
 from gear_tracker import conflicts as clashes
 from gear_tracker import photos as photo_files
 from gear_tracker.db import connect
-from gear_tracker.errors import ApiError, BadRequest, Conflict, NotFound, TooLarge
+from gear_tracker.errors import ApiError, BadRequest, Conflict, NotFound, TooLarge, Unavailable
 from gear_tracker.events import (
     REPAIR_STATES,
     Amount,
@@ -189,6 +189,9 @@ def _draft(entity_type: str, entity_id: str, type: str, payload: dict[str, Any],
     }
 
 
+_MAYBE_SAVED = "Some changes may already be saved, so check before trying again"
+
+
 def _push(conn: sqlite3.Connection, who: Principal, drafts: list[dict[str, Any]]) -> None:
     """Events from a tool, through the push a device uses (FR-MCP-05). A refusal is the tool's error."""
     if not drafts:
@@ -207,9 +210,13 @@ def _push(conn: sqlite3.Connection, who: Principal, drafts: list[dict[str, Any]]
         }
         for offset, draft in enumerate(drafts)
     ]
-    result = sync.push(conn, who, {"device_id": who.device_id, "client_time": now, "events": batch}, now)
+    try:
+        result = sync.push(conn, who, {"device_id": who.device_id, "client_time": now, "events": batch}, now)
+    except Unavailable:
+        raise Unavailable(_MAYBE_SAVED) from None
     if result["rejected"]:
-        raise BadRequest(result["rejected"][0]["reason"])
+        reason = result["rejected"][0]["reason"]
+        raise BadRequest(f"{reason}. {_MAYBE_SAVED}" if result["accepted"] else reason)
 
 
 def _changes(before: dict[str, Any], patch: dict[str, Any]) -> list[tuple[str, Any, Any]]:

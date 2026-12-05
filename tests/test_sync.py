@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from gear_tracker import derived, events
+from gear_tracker.db import connect
 from gear_tracker.derived import snapshot
 from gear_tracker.flags import list_flags
 from gear_tracker.sync import (
@@ -15,6 +16,7 @@ from gear_tracker.sync import (
     Forbidden,
     Principal,
     Rebootstrap,
+    Unavailable,
     bootstrap,
     log_id,
     pull,
@@ -106,6 +108,68 @@ def test_the_same_push_replayed_twice_changes_nothing(db):
     assert db.execute("SELECT count(*) FROM events").fetchone()[0] == count
     assert snapshot(db) == state
     assert list_flags(db) == []
+
+
+def test_a_locked_database_fails_the_push_and_the_resend_lands(db, db_path):
+    stored = own(ALICE, device_seq=1, occurred_at=T0, clock_offset=0)
+    drifted = T0 + 2 * HOUR
+    push(db, ALICE, batch(ALICE, stored, client_time=drifted), now=T0)
+    assert len(list_flags(db)) == 1
+    waiting = own(ALICE, device_seq=2)
+    body = batch(ALICE, stored, waiting, client_time=drifted)
+
+    holder = connect(db_path)
+    holder.execute("BEGIN IMMEDIATE")
+    db.execute("PRAGMA busy_timeout = 0")
+    try:
+        with pytest.raises(Unavailable):
+            push(db, ALICE, body, now=T0)
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    assert events.get(db, waiting["id"]) is None
+
+    result = push(db, ALICE, body, now=T0 + 1000)
+    assert result["accepted"] == [stored["id"], waiting["id"]]
+    assert result["rejected"] == []
+    assert db.execute("SELECT count(*) FROM events").fetchone()[0] == 2
+    assert [f["event_id"] for f in list_flags(db)].count(stored["id"]) == 1
+
+
+def test_a_write_conflict_with_an_extended_code_fails_the_push(db, db_path):
+    other = connect(db_path)
+    db.execute("BEGIN")
+    db.execute("SELECT count(*) FROM events").fetchone()
+    push(other, ALICE, batch(ALICE, own(ALICE, device_seq=1)), now=T0)
+    other.close()
+    try:
+        with pytest.raises(Unavailable):
+            push(db, ALICE, batch(ALICE, own(ALICE, device_seq=2)), now=T0)
+    finally:
+        db.rollback()
+
+
+def test_an_unexpected_database_error_rejects_only_that_event(db):
+    db.execute("CREATE TRIGGER refuse_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'refused'); END")
+    event = own(ALICE, device_seq=1)
+
+    result = push(db, ALICE, batch(ALICE, event), now=T0)
+
+    assert result["accepted"] == []
+    assert [r["id"] for r in result["rejected"]] == [event["id"]]
+
+
+def test_a_failure_after_the_store_does_not_refuse_the_event(db, caplog):
+    db.execute("CREATE TRIGGER refuse_flags BEFORE INSERT ON flags BEGIN SELECT RAISE(ABORT, 'refused'); END")
+    event = own(ALICE, occurred_at=T0, clock_offset=0)
+
+    with caplog.at_level("ERROR"):
+        result = push(db, ALICE, batch(ALICE, event, client_time=T0 + 2 * HOUR), now=T0)
+
+    assert result["accepted"] == [event["id"]]
+    assert result["rejected"] == []
+    assert events.get(db, event["id"]) is not None
+    assert any(r.levelname == "ERROR" for r in caplog.records)
 
 
 def test_events_are_attributed_to_the_credential_not_the_payload(db):

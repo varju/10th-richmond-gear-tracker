@@ -9,12 +9,13 @@ from __future__ import annotations
 import logging
 import sqlite3
 from dataclasses import asdict, dataclass
+from functools import partial
 from typing import Annotated, Any
 
 from pydantic import Field, ValidationError
 
 from gear_tracker import calendars, derived, events, notify, views
-from gear_tracker.errors import ApiError, BadRequest, Deactivated, Forbidden, Rebootstrap
+from gear_tracker.errors import ApiError, BadRequest, Deactivated, Forbidden, Rebootstrap, Unavailable
 from gear_tracker.events import NonEmpty, Rejected, Strict, now_ms
 from gear_tracker.flags import add_flag
 
@@ -86,8 +87,19 @@ def bootstrap(conn: sqlite3.Connection, principal: Principal, now: int | None = 
     }
 
 
+# Primary result codes; sqlite_errorcode carries extended ones, so it is masked before the lookup.
+_RETRYABLE = {
+    sqlite3.SQLITE_BUSY,
+    sqlite3.SQLITE_LOCKED,
+    sqlite3.SQLITE_FULL,
+    sqlite3.SQLITE_IOERR,
+    sqlite3.SQLITE_READONLY,
+    sqlite3.SQLITE_CANTOPEN,
+}
+
+
 def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | None = None) -> dict[str, Any]:
-    """Take a batch of events from one device. Idempotent on event id.
+    """Take a batch of events from one device. Idempotent on event id, so a resend after a 503 is safe.
 
     A deactivated account is still allowed here, and only here (FR-OFF-06).
     Every event is attributed to the signed-in user and device; the server
@@ -118,16 +130,15 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
                 raise Rejected("actor_id must be the signed-in user")
             if incoming.get("device_id") != principal.device_id:
                 raise Rejected("device_id must be this device")
-            seen_before = events.get(conn, incoming["id"]) is not None if isinstance(incoming.get("id"), str) else False
-            if not seen_before:
+            seen = events.get(conn, incoming["id"]) if isinstance(incoming.get("id"), str) else None
+            if seen is not None:
                 # A resend of what is already stored stands, whatever has happened since.
-                _check_entity_rules(conn, principal, incoming)
+                accepted.append(seen.id)
+                continue
+            _check_entity_rules(conn, principal, incoming)
             stored = events.append(conn, incoming, received_at=now)
-            if not seen_before:
-                _check_drift(conn, stored, measured_offset, now)
-                _notify_of(conn, stored)
-                _close_deleted_ticket(conn, stored)
             accepted.append(stored.id)
+            _follow_up(conn, stored, measured_offset, now)
         except Rejected as exc:
             rejected.append({"id": incoming.get("id"), "reason": exc.reason})
             logger.warning(
@@ -139,7 +150,16 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
                 principal.device_id,
                 exc.reason,
             )
-        except Exception:
+        except Exception as exc:
+            if (
+                isinstance(exc, sqlite3.OperationalError)
+                and exc.sqlite_errorcode is not None
+                and exc.sqlite_errorcode & 0xFF in _RETRYABLE
+            ):
+                # Locked past the busy timeout, or the disk: nothing is wrong with the event. Events
+                # stored earlier in this batch are found by id when the device sends it again.
+                logger.warning("push from device %s deferred: %s", principal.device_id, exc)
+                raise Unavailable("the server is busy; try again shortly") from None
             # A bad one is a rejection, not a 500 for the whole batch. events.append rolls back
             # its own work on the way out, so the connection is clean for the next event.
             rejected.append({"id": incoming.get("id"), "reason": "the server could not store this event"})
@@ -335,6 +355,20 @@ def _check_own_untouched_ticket(conn: sqlite3.Connection, principal: Principal, 
         raise Rejected("only an Admin can delete someone else's ticket")
     if len(actors) > 1:
         raise Rejected("someone else has worked on this ticket; ask an Admin to delete it")
+
+
+def _follow_up(conn: sqlite3.Connection, stored: events.Event, measured_offset: int, now: int) -> None:
+    """Work after an event is stored. The event stands whatever happens here."""
+    steps = (
+        ("drift check", partial(_check_drift, conn, stored, measured_offset, now)),
+        ("notification", partial(_notify_of, conn, stored)),
+        ("ticket close", partial(_close_deleted_ticket, conn, stored)),
+    )
+    for name, step in steps:
+        try:
+            step()
+        except Exception:
+            logger.exception("%s for stored event %s from device %s failed", name, stored.id, stored.device_id)
 
 
 def _check_drift(conn: sqlite3.Connection, event: events.Event, measured_offset: int, now: int) -> None:

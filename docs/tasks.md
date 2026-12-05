@@ -67,17 +67,24 @@ they can account for.
 Code: [Python checkout and return](../src/gear_tracker/replay.py), [TypeScript return](../client/src/lib/replay.ts),
 [owned count](../client/src/lib/inventory.ts).
 
-## Temporary server failures drop offline work
+## A failed follow-up is never retried
 
-Push catches any unexpected exception and emits a per-event rejection. The client interprets that as final, removes the
-optimistic effect, and stops sending the event. SQLite lock contention can take that path. The same catch covers
-failures after the append has committed, so the response can also say that a stored event failed.
+When an event is stored but its follow-up fails, the failure is logged and nothing runs it again. A resend finds the
+event stored and skips it. The drift flag and the repair email stay missing. A deleted ticket stays open for app builds
+that do not know `deleted`.
 
-**Considered:** use a retryable status for infrastructure failures, preserve idempotency on resend, and separate
-committed acceptance from notification and other follow-up work.
+**Considered:** run the follow-up again on resend, with each step safe to repeat.
 
-Code: [Server push](../src/gear_tracker/sync.py), [client outcome handling](../client/src/lib/store.ts),
-[database timeout](../src/gear_tracker/db.py).
+Code: [Server push, follow-up](../src/gear_tracker/sync.py).
+
+## A resend is accepted without checking who sent it
+
+Push accepts an event whose id is already stored without comparing the stored event's actor and device with the sender.
+A device that sends another device's event id is told it was accepted, though nothing of its own was stored.
+
+**Considered:** treat a stored id as a resend only when its actor and device match the sender, and reject it otherwise.
+
+Code: [Server push](../src/gear_tracker/sync.py).
 
 ## Two devices can bind the same sticker
 

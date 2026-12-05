@@ -75,6 +75,13 @@ class Locked(TooMany):
     code = "locked"
 
 
+class Unavailable(ApiError):
+    """The database could not take the write in time. Nothing is refused; the device sends it all again."""
+
+    status = 503
+    code = "unavailable"
+
+
 class Rebootstrap(ApiError):
     """The cursor cannot be honoured. Not silence: the device must start again from a snapshot."""
 
