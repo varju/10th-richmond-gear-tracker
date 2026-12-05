@@ -331,6 +331,13 @@ def test_pull_needs_a_non_negative_integer_cursor(client):
         assert r.json()["error"] == "bad_request"
 
 
+def test_pull_takes_an_optional_snapshot_cursor(client):
+    assert client.get("/sync/pull?since=0&snapshot=0", headers=as_alice()).status_code == 200
+    r = client.get("/sync/pull?since=0&snapshot=-1", headers=as_alice())
+    assert r.status_code == 400
+    assert r.json()["error"] == "bad_request"
+
+
 def test_a_cursor_the_server_cannot_honour_is_410_not_silence(client):
     r = client.get("/sync/pull?since=500", headers=as_alice())
     assert r.status_code == 410

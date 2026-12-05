@@ -14,6 +14,8 @@ What the app does differently.
 - **Unsent records** no longer offers **Delete**; fix a mistake with the usual corrections.
 - A stack's owned count no longer grows when two phones return the same gear or take more than were in; its in count can
   drop below zero instead.
+- A phone no longer shows an older change that another phone uploaded late; it fetches a fresh copy and keeps its
+  history, waiting check-outs and unsent records.
 
 ## Chores
 

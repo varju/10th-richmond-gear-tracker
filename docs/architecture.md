@@ -128,7 +128,8 @@ Three endpoints. No framework.
 GET  /sync/bootstrap                            -> { snapshot: {...}, cursor, log_id, server_time }
 POST /sync/push   { device_id, client_time, events: [...] }
                                                 -> { accepted: [ids], rejected: [{id, reason}], log_id, server_time }
-GET  /sync/pull?since=<cursor>&log=<log_id>     -> { events: [...], cursor, log_id, server_time }
+GET  /sync/pull?since=<cursor>&log=<log_id>&snapshot=<cursor>
+                                                -> { events: [...], cursor, log_id, server_time }
 ```
 
 Every response carries `server_time`, so each sync re-measures the clock offset described in [Ordering](#ordering).
@@ -158,6 +159,20 @@ A cursor the server can no longer honour — older than retention, or from a dat
 that says so (HTTP 410, `re-bootstrap`), and the device bootstraps again. A cursor alone cannot tell a replaced database
 from the same one, so the log carries a random `log_id`, set when the database is created and kept through a restore.
 The device sends the id its snapshot came from, and a cursor from a different log gets the same 410.
+
+An event can also land behind what a device already has: a phone that syncs on Sunday delivers Friday's edit to a tent
+another phone changed on Saturday. A device replays the events it holds in order, so if it holds Saturday's change as an
+event, it puts Friday's beneath it. If Saturday's change is inside its snapshot, it cannot. So the device sends
+`snapshot`, the cursor its snapshot holds everything up to. A page with an event that sorts before one of its entity's
+events at or below that cursor gets a 410 with `late-event`. The device bootstraps again and keeps its history. That
+costs it one full snapshot download, which FR-OFF-11 would rather avoid, and its offline timeline lacks the late event,
+which arrived inside the new snapshot. An older build sends no `snapshot` and gets no such 410; it stays out of step on
+that entity until its next bootstrap. An older web build in another tab can trim folded events into its stored snapshot
+a second time, so that browser's counts stay wrong until its next bootstrap; the iPhone app has one web view, so this is
+web only, and accepted. Until its next bootstrap a device that upgraded sends its cursor as `snapshot`, so it may
+download one full snapshot it did not need. A folded event the server has not sequenced keeps the device's own time.
+After a trim, `snapshot_cursor` can sit above some held events, which can cost an extra snapshot download. It must never
+be lowered, because a lower value would hide a late edit behind a folded event.
 
 Who is calling is settled before any of this runs. The app takes an `authenticate` callable and hands each route a
 `Principal`: user, device, and whether the account is still active. M4 supplies the real one.
@@ -258,8 +273,11 @@ correct. Every event this device records is stamped with the current clock offse
 the server confirms it. An event the server rejects is kept for the record and no longer replayed.
 
 Each sync pushes first, then pulls until a page comes back empty. On a 410 it bootstraps again; unsent work survives a
-bootstrap and is replayed on top of the new snapshot. After a sync, events older than 90 days that the server has
-already sequenced are folded into the snapshot (NFR-DATA-03). Nothing unsent is ever folded.
+bootstrap and is replayed on top of the new snapshot. After a `late-event` 410 its sent events stay too, marked as
+inside the snapshot: history for the timeline, the waiting check-outs (FR-OUT-05) and the name suggestions, never
+replayed. Any other 410 drops them, since a restored or replaced database may not hold them. After a sync, events older
+than 90 days that the server has already sequenced are folded into the snapshot (NFR-DATA-03). Nothing unsent is ever
+folded.
 
 Leaving a screen that holds a draft asks first: save, discard, or keep editing (FR-INV-20). Each form registers its
 draft through one hook, and every exit goes through one guard that either runs at once or waits for the answer. The

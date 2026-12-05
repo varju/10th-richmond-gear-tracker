@@ -234,11 +234,13 @@ test("bootstrap writes the snapshot, cursor, and log_id together", async () => {
   await store.bootstrap({ item: { "tent-1": { name: "Tent" } } }, 5, "log-one");
   expect(store.meta.cursor).toBe(5);
   expect(store.meta.log_id).toBe("log-one");
+  expect(store.meta.snapshot_cursor).toBe(5);
   expect(store.items["tent-1"]?.name).toBe("Tent");
 
   const reopened = await open();
   expect(reopened.meta.cursor).toBe(5);
   expect(reopened.meta.log_id).toBe("log-one");
+  expect(reopened.meta.snapshot_cursor).toBe(5);
   expect(reopened.items["tent-1"]?.name).toBe("Tent");
 });
 
@@ -251,9 +253,33 @@ test("bootstrap replaces sent history and keeps unsent work on top", async () =>
 
   expect(store.meta.cursor).toBe(7);
   expect(store.pending.map((e) => e.id)).toEqual([mine.id]);
+  expect(store.eventsFor("item", "tent-1").map((e) => e.id)).toEqual([mine.id]);
   expect(store.items["tent-1"]).toMatchObject({ status: "out", holder_id: "carol" });
   const reopened = await open();
   expect(reopened.items["tent-1"]?.holder_id).toBe("carol");
+});
+
+test("a bootstrap keeping history folds sent events and replays only unsent work", async () => {
+  const store = await open();
+  await store.receive([fromServer({ seq: 1, type: "note_added", device_seq: 1, payload: { text: "muddy" } })], 1);
+  const mine = await tent(store, "checked_out", { holder_id: "carol" });
+
+  const snap = { item: { "tent-1": { name: "Tent", status: "in", holder_id: null, notes: [{ text: "muddy" }] } } };
+  await store.bootstrap(snap, 7, "log-one", true);
+
+  expect(store.meta.snapshot_cursor).toBe(7);
+  expect(store.pending.map((e) => e.id)).toEqual([mine.id]);
+  expect(
+    store
+      .eventsFor("item", "tent-1")
+      .map((e) => e.type)
+      .sort(),
+  ).toEqual(["checked_out", "note_added"]);
+  expect((store.items["tent-1"]!.notes as unknown[]).length).toBe(1);
+  expect(store.items["tent-1"]).toMatchObject({ status: "out", holder_id: "carol" });
+  const reopened = await open();
+  expect((reopened.items["tent-1"]!.notes as unknown[]).length).toBe(1);
+  expect(reopened.knownEvent(fromServer({ seq: 1 }).id)?.folded).toBe(true);
 });
 
 test("the server's copy of our event replaces ours", async () => {
@@ -291,6 +317,40 @@ test("trim folds old sent events into the snapshot and never an unsent one", asy
   const reopened = await open();
   expect(reopened.state).toStrictEqual(before);
   expect(await reopened.trim()).toBe(0);
+});
+
+test("trim drops folded history without replaying it and raises the snapshot cursor", async () => {
+  const store = await open();
+  const old = T0 - RETENTION_MS - 10;
+  await store.receive([fromServer({ seq: 1, effective_at: old })], 1);
+  await store.bootstrap({ item: { "tent-1": { name: "Tent" } } }, 1, "log-one", true);
+  await store.receive(
+    [
+      fromServer({
+        seq: 2,
+        effective_at: old + 1,
+        type: "field_changed",
+        device_seq: 2,
+        payload: { field: "name", value: "Big" },
+      }),
+    ],
+    2,
+  );
+
+  expect(await store.trim()).toBe(2);
+  expect(store.items["tent-1"]?.name).toBe("Big");
+  expect(store.meta.snapshot_cursor).toBe(2);
+  expect(store.eventsFor("item", "tent-1")).toEqual([]);
+});
+
+test("trim drops folded history of a type this build does not know", async () => {
+  const store = await open();
+  const old = T0 - RETENTION_MS - 10;
+  await store.receive([fromServer({ seq: 1, effective_at: old, type: "from_the_future" })], 1);
+  await store.bootstrap({ item: { "tent-1": { name: "Tent" } } }, 1, "log-one", true);
+
+  expect(await store.trim()).toBe(1);
+  expect(store.eventsFor("item", "tent-1")).toEqual([]);
 });
 
 test("pushed counts a rejection with no id, or matching nothing stored, as unidentified", async () => {

@@ -45,6 +45,8 @@ export interface StoredEvent extends ReplayEvent {
   seq?: number;
   received_at?: number;
   reason?: string;
+  /** Already inside the snapshot: kept as history, never replayed. */
+  folded?: boolean;
 }
 
 export interface Meta {
@@ -52,6 +54,8 @@ export interface Meta {
   device_seq: number;
   clock_offset: number;
   cursor?: number;
+  /** The cursor the snapshot holds everything up to. Absent on a snapshot taken by an older build. */
+  snapshot_cursor?: number;
   /** The log the snapshot and cursor came from. A cursor without one predates this field and cannot be trusted. */
   log_id?: string;
   /** Which shape of snapshot this device holds. Older than SNAPSHOT_VERSION, it is fetched again. */
@@ -430,12 +434,19 @@ export class Store {
    * transaction: split across two, a kill between them could leave a fresh log_id over a stale
    * snapshot, and the guard that re-bootstraps a cursor with no log_id would never fire. `log_id`
    * is optional only so a test fixture with no server behind it can skip stating one.
+   * With `keepHistory`, sent events stay as history, folded into the snapshot; only a `late-event`
+   * asks for it, since another reason may mean the server lost them.
    */
-  async bootstrap(snapshot: State, cursor: number, log_id?: string): Promise<void> {
+  async bootstrap(snapshot: State, cursor: number, log_id?: string, keepHistory = false): Promise<void> {
     const tx = this.db.transaction(["meta", "events"], "readwrite");
     const events = tx.objectStore("events");
     for (const event of this.events.values()) {
-      if (event.sent === "yes") {
+      if (event.sent !== "yes") continue;
+      if (keepHistory) {
+        const folded = { ...event, folded: true };
+        events.put(folded);
+        this.events.set(event.id, folded);
+      } else {
         events.delete(event.id);
         this.events.delete(event.id);
       }
@@ -443,11 +454,13 @@ export class Store {
     const metaStore = tx.objectStore("meta");
     metaStore.put(snapshot, SNAPSHOT_KEY);
     metaStore.put(cursor, "cursor");
+    metaStore.put(cursor, "snapshot_cursor");
     if (log_id !== undefined) metaStore.put(log_id, "log_id");
     metaStore.put(SNAPSHOT_VERSION, "snapshot_version");
     await done(tx);
     this.snapshot = snapshot;
     this.meta.cursor = cursor;
+    this.meta.snapshot_cursor = cursor;
     if (log_id !== undefined) this.meta.log_id = log_id;
     this.meta.snapshot_version = SNAPSHOT_VERSION;
     this.recompute();
@@ -479,19 +492,27 @@ export class Store {
     // would replay it (recompute does the same skip) and then delete the only copy, so a build
     // that does know the type would never see it.
     const old = [...this.events.values()].filter(
-      (e) => e.seq !== undefined && e.effective_at < cutoff && KNOWN_EVENT_TYPES.has(e.type),
+      (e) => e.effective_at < cutoff && (e.folded || (e.seq !== undefined && KNOWN_EVENT_TYPES.has(e.type))),
     );
     if (old.length === 0) return 0;
-    const snapshot = replay(old, this.snapshot);
+    const fresh = old.filter((e) => !e.folded);
+    const snapshot = replay(fresh, this.snapshot);
+    const snapshotCursor =
+      this.meta.snapshot_cursor === undefined || fresh.length === 0
+        ? this.meta.snapshot_cursor
+        : fresh.reduce((max, e) => Math.max(max, e.seq ?? 0), this.meta.snapshot_cursor);
     const tx = this.db.transaction(["meta", "events"], "readwrite");
     const events = tx.objectStore("events");
     for (const event of old) {
       events.delete(event.id);
       this.events.delete(event.id);
     }
-    tx.objectStore("meta").put(snapshot, SNAPSHOT_KEY);
+    const metaStore = tx.objectStore("meta");
+    metaStore.put(snapshot, SNAPSHOT_KEY);
+    if (snapshotCursor !== undefined) metaStore.put(snapshotCursor, "snapshot_cursor");
     await done(tx);
     this.snapshot = snapshot;
+    this.meta.snapshot_cursor = snapshotCursor;
     this.recompute();
     return old.length;
   }
@@ -591,7 +612,7 @@ export class Store {
   }
 
   private recompute(): void {
-    const known = Store.filterKnown(this.known);
+    const known = Store.filterKnown(this.known.filter((e) => !e.folded));
     this.state = replay(known, this.snapshot);
     this.applied = new Set(known.map((e) => e.id));
     this.frontier = known.reduce<ReplayEvent | undefined>(

@@ -7,6 +7,7 @@ import pytest
 from gear_tracker import derived, events
 from gear_tracker.db import connect
 from gear_tracker.derived import snapshot
+from gear_tracker.errors import LateEvent
 from gear_tracker.flags import list_flags
 from gear_tracker.sync import (
     DRIFT_THRESHOLD_MS,
@@ -30,6 +31,7 @@ DAY = 24 * HOUR
 
 ALICE = Principal(user_id="alice", device_id="phone-a")
 BOB = Principal(user_id="bob", device_id="phone-b")
+CAROL = Principal(user_id="carol", device_id="phone-c")
 
 
 def batch(principal: Principal, *events: dict, client_time: int = T0, round_trip_ms: int | None = None) -> dict:
@@ -346,6 +348,67 @@ def test_an_event_committing_out_of_time_order_is_still_delivered(db):
     assert [e["id"] for e in page["events"]] == [late["id"]]
 
 
+def test_an_older_edit_landing_behind_a_snapshot_is_a_late_event(db):
+    """FR-OFF-05. Bob's snapshot holds Saturday's name; his phone cannot replay Friday's beneath it."""
+    newer = own(BOB, payload={"field": "name", "value": "New", "old": "Tent"}, occurred_at=T0 + 2 * HOUR)
+    push(db, BOB, batch(BOB, newer, client_time=T0 + 2 * HOUR), now=T0 + 2 * HOUR)
+    snap = bootstrap(db, BOB, now=T0 + 2 * HOUR)
+    assert snap["snapshot"]["item"]["tent-1"]["name"] == "New"
+
+    older = own(ALICE, payload={"field": "name", "value": "Old", "old": "Tent"}, occurred_at=T0 + HOUR)
+    push(db, ALICE, batch(ALICE, older, client_time=T0 + 3 * HOUR), now=T0 + 3 * HOUR)
+    assert snapshot(db)["item"]["tent-1"]["name"] == "New", "the server keeps the newer name"
+
+    with pytest.raises(LateEvent, match="older record"):
+        pull(db, BOB, cursor=snap["cursor"], snapshot=snap["cursor"], now=T0 + 3 * HOUR)
+
+    again = bootstrap(db, BOB, now=T0 + 3 * HOUR)
+    assert again["snapshot"]["item"]["tent-1"]["name"] == "New"
+    assert pull(db, BOB, cursor=again["cursor"], snapshot=again["cursor"], now=T0 + 3 * HOUR)["events"] == []
+
+
+def test_without_a_snapshot_cursor_an_older_edit_is_delivered_as_before(db):
+    newer = own(BOB, payload={"field": "name", "value": "New", "old": "Tent"}, occurred_at=T0 + 2 * HOUR)
+    push(db, BOB, batch(BOB, newer, client_time=T0 + 2 * HOUR), now=T0 + 2 * HOUR)
+    snap = bootstrap(db, BOB, now=T0 + 2 * HOUR)
+    older = own(ALICE, payload={"field": "name", "value": "Old", "old": "Tent"}, occurred_at=T0 + HOUR)
+    push(db, ALICE, batch(ALICE, older, client_time=T0 + 3 * HOUR), now=T0 + 3 * HOUR)
+
+    page = pull(db, BOB, cursor=snap["cursor"], now=T0 + 3 * HOUR)
+    assert [e["id"] for e in page["events"]] == [older["id"]]
+
+
+def test_an_older_edit_behind_events_held_past_the_snapshot_is_delivered(db):
+    push(db, ALICE, batch(ALICE, own(ALICE, entity_id="tent-2", device_seq=1)), now=T0)
+    snap = bootstrap(db, BOB, now=T0)["cursor"]
+    push(db, BOB, batch(BOB, own(BOB, occurred_at=T0 + 2 * HOUR)), now=T0 + 2 * HOUR)
+    held = pull(db, BOB, cursor=snap, snapshot=snap, now=T0 + 2 * HOUR)["cursor"]
+    older = own(ALICE, device_seq=2, occurred_at=T0 + HOUR)
+    push(db, ALICE, batch(ALICE, older), now=T0 + 3 * HOUR)
+
+    page = pull(db, BOB, cursor=held, snapshot=snap, now=T0 + 3 * HOUR)
+    assert [e["id"] for e in page["events"]] == [older["id"]]
+
+
+def test_the_earliest_of_an_entitys_events_in_a_page_is_compared(db):
+    newer = own(BOB, payload={"field": "name", "value": "New", "old": "Tent"}, occurred_at=T0 + 2 * HOUR)
+    push(db, BOB, batch(BOB, newer, client_time=T0 + 2 * HOUR), now=T0 + 2 * HOUR)
+    push(db, CAROL, batch(CAROL, own(CAROL, occurred_at=T0 + 3 * HOUR)), now=T0 + 3 * HOUR)
+    push(db, ALICE, batch(ALICE, own(ALICE, occurred_at=T0 + HOUR)), now=T0 + 3 * HOUR)
+
+    with pytest.raises(LateEvent):
+        pull(db, BOB, cursor=1, snapshot=1, now=T0 + 3 * HOUR)
+
+
+def test_an_older_edit_after_the_cursor_comes_with_the_newer(db):
+    push(db, ALICE, batch(ALICE, own(ALICE, entity_id="tent-2", device_seq=1)), now=T0)
+    push(db, BOB, batch(BOB, own(BOB, occurred_at=T0 + 2 * HOUR)), now=T0 + 2 * HOUR)
+    push(db, ALICE, batch(ALICE, own(ALICE, device_seq=2, occurred_at=T0 + HOUR)), now=T0 + 3 * HOUR)
+
+    page = pull(db, ALICE, cursor=1, snapshot=1, now=T0 + 3 * HOUR)
+    assert [e["seq"] for e in page["events"]] == [2, 3]
+
+
 def test_a_cursor_ahead_of_the_log_means_re_bootstrap(db):
     """The database was restored from backup and the device knows more than the server."""
     push(db, ALICE, batch(ALICE, own(ALICE)), now=T0)
@@ -406,6 +469,8 @@ def test_an_empty_log_honours_any_zero_cursor(db):
 def test_pull_rejects_a_bad_cursor(db):
     with pytest.raises(BadRequest):
         pull(db, ALICE, cursor=-1, now=T0)
+    with pytest.raises(BadRequest):
+        pull(db, ALICE, cursor=0, snapshot=-1, now=T0)
 
 
 # --- bootstrap -----------------------------------------------------------------

@@ -28,20 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Late offline edits leave a device out of step
-
-The server replays the full entity history in effective-time order. The client starts from the materialized bootstrap
-snapshot and sorts only the events received after that snapshot. A phone can upload an older edit after another device
-bootstrapped with a newer edit. The server keeps the newer value while the second device applies the older value on top
-and advances its cursor. Recomputing from the same snapshot preserves the discrepancy. An isolated IndexedDB check
-reproduced this.
-
-**Considered:** include a way for pull to refresh affected entities when an event precedes their snapshot history, while
-preserving the device's optimistic edits.
-
-Code: [Client snapshot and receive](../client/src/lib/store.ts), [client replay](../client/src/lib/replay.ts),
-[server entity replay](../src/gear_tracker/derived.py).
-
 ## A restored database reuses cursors
 
 A restore preserves `log_id`. Pull detects it only while a device's cursor is ahead of the restored log. If new writes

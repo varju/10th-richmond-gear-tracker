@@ -16,6 +16,7 @@ class FakeServer {
   calls: string[] = [];
   serverTime = T0 + 60_000;
   gone = false;
+  lateEvent = false;
   logId = "log-one";
   deactivated = false;
   down = false;
@@ -87,6 +88,13 @@ class FakeServer {
       return json(200, {});
     }
     if (url.pathname === "/sync/pull") {
+      if (this.lateEvent) {
+        this.lateEvent = false;
+        return json(410, {
+          error: "late-event",
+          message: "an older record arrived behind this device's copy; start again from a snapshot",
+        });
+      }
       if (this.gone) return json(410, { error: "re-bootstrap", message: "cursor is older than the retention window" });
       const log = url.searchParams.get("log");
       if (log !== null && log !== this.logId)
@@ -142,9 +150,9 @@ test("first run bootstraps, later runs pull in pages until empty", async () => {
   server.calls = [];
   expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
   expect(server.calls).toEqual([
-    "GET /sync/pull?since=0&log=log-one",
-    "GET /sync/pull?since=2&log=log-one",
-    "GET /sync/pull?since=3&log=log-one",
+    "GET /sync/pull?since=0&log=log-one&snapshot=0",
+    "GET /sync/pull?since=2&log=log-one&snapshot=0",
+    "GET /sync/pull?since=3&log=log-one&snapshot=0",
   ]);
   expect(store.meta.cursor).toBe(3);
   expect((store.items["tent-1"]!.notes as unknown[]).length).toBe(3);
@@ -212,9 +220,67 @@ test("a 410 on pull starts over from a snapshot", async () => {
   server.gone = true;
   server.calls = [];
   expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
-  expect(server.calls).toEqual(["POST /sync/push", "GET /sync/pull?since=0&log=log-one", "GET /sync/bootstrap"]);
+  expect(server.calls).toEqual([
+    "POST /sync/push",
+    "GET /sync/pull?since=0&log=log-one&snapshot=0",
+    "GET /sync/bootstrap",
+  ]);
   expect(store.pending).toEqual([]);
   expect(store.meta.cursor).toBe(1);
+});
+
+const serverNote = (seq: number): ServerEvent => ({
+  id: `0100000000000000000000000${seq}`,
+  entity_type: "item",
+  entity_id: "tent-1",
+  type: "note_added",
+  actor_id: "bob",
+  device_id: "other",
+  device_seq: seq,
+  occurred_at: T0,
+  clock_offset: 0,
+  effective_at: T0 + seq,
+  received_at: T0,
+  seq,
+  payload: { text: `n${seq}` },
+});
+
+test("a late event starts over from a snapshot and keeps history and waiting work", async () => {
+  await sync(store, api(), () => clock);
+  server.events.push(serverNote(1));
+  await sync(store, api(), () => clock);
+
+  server.down = true;
+  await record("checked_out", { holder_id: "carol" });
+  expect(await sync(store, api(), () => clock)).toMatchObject({ reason: "offline" });
+
+  server.down = false;
+  server.lateEvent = true;
+  server.calls = [];
+  expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
+  expect(server.calls).toEqual([
+    "POST /sync/push",
+    "GET /sync/pull?since=1&log=log-one&snapshot=0",
+    "GET /sync/bootstrap",
+  ]);
+  const types = store.eventsFor("item", "tent-1").map((e) => e.type);
+  expect(types).toContain("note_added");
+  expect(types).toContain("checked_out");
+  expect(store.items["tent-1"]?.notes).toBeUndefined();
+  expect(store.meta.snapshot_cursor).toBe(store.meta.cursor);
+});
+
+test("a device whose snapshot came from an older build sends its cursor as the snapshot cursor", async () => {
+  await sync(store, api(), () => clock);
+  server.events.push(serverNote(1));
+  await sync(store, api(), () => clock);
+  expect(store.meta.cursor).toBe(1);
+  expect(store.meta.snapshot_cursor).toBe(0);
+
+  await store.setMeta({ snapshot_cursor: undefined });
+  server.calls = [];
+  await sync(store, api(), () => clock);
+  expect(server.calls).toEqual(["GET /sync/pull?since=1&log=log-one&snapshot=1"]);
 });
 
 test("bootstrap stores which log the snapshot came from", async () => {
@@ -232,7 +298,7 @@ test("a cursor from another log starts over from a snapshot", async () => {
   server.events = [];
   server.calls = [];
   expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
-  expect(server.calls).toEqual(["GET /sync/pull?since=1&log=log-one", "GET /sync/bootstrap"]);
+  expect(server.calls).toEqual(["GET /sync/pull?since=1&log=log-one&snapshot=0", "GET /sync/bootstrap"]);
   expect(store.meta.log_id).toBe("log-two");
   expect(store.meta.cursor).toBe(0);
   expect(store.items["tent-1"]?.name).toBe("Tent");
@@ -259,7 +325,9 @@ test("a snapshot older than this build's shape is fetched again, keeping unsent 
 
   server.calls = [];
   await sync(store, api(), () => clock);
-  expect(server.calls).toEqual(["GET /sync/pull?since=" + store.meta.cursor + "&log=log-one"]);
+  expect(server.calls).toEqual([
+    "GET /sync/pull?since=" + store.meta.cursor + "&log=log-one&snapshot=" + store.meta.snapshot_cursor,
+  ]);
 });
 
 test("a deactivated account gets its last push in, then is signed out", async () => {

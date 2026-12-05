@@ -457,8 +457,9 @@ def create_app(
         who: Who,
         since: Annotated[int, Query(ge=0)],
         log: Annotated[str | None, Query()] = None,
+        snapshot: Annotated[int | None, Query(ge=0)] = None,
     ) -> dict[str, Any]:
-        return sync.pull(conn, who, since, log=log)
+        return sync.pull(conn, who, since, log=log, snapshot=snapshot)
 
     # --- history -----------------------------------------------------------------
 

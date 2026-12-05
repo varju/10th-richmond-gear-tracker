@@ -87,3 +87,9 @@ class Rebootstrap(ApiError):
 
     status = 410
     code = "re-bootstrap"
+
+
+class LateEvent(Rebootstrap):
+    """An event sorts before one already in the device's snapshot. The device starts again and keeps its history."""
+
+    code = "late-event"

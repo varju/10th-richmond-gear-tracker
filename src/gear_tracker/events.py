@@ -1093,3 +1093,24 @@ def since(conn: sqlite3.Connection, cursor: int, limit: int = 1000) -> list[Even
     """Events after a sync cursor, in seq order. This is what pull returns."""
     rows = conn.execute("SELECT * FROM events WHERE seq > ? ORDER BY seq LIMIT ?", (cursor, limit))
     return [from_row(r) for r in rows]
+
+
+def lands_behind(conn: sqlite3.Connection, page: list[Event], snapshot: int) -> bool:
+    """Whether an event in `page` sorts before an event of its entity at or below `snapshot`.
+
+    Those are inside the device's snapshot, where its replay cannot put the earlier one beneath them.
+    """
+    earliest: dict[tuple[str, str], tuple[int, str, int]] = {}
+    for e in page:
+        key = (e.entity_type, e.entity_id)
+        if key not in earliest or e.replay_key < earliest[key]:
+            earliest[key] = e.replay_key
+    for (entity_type, entity_id), (effective_at, device_id, device_seq) in earliest.items():
+        row = conn.execute(
+            "SELECT 1 FROM events WHERE entity_type = ? AND entity_id = ? AND seq <= ?"
+            " AND (effective_at, device_id, device_seq) > (?, ?, ?) LIMIT 1",
+            (entity_type, entity_id, snapshot, effective_at, device_id, device_seq),
+        ).fetchone()
+        if row is not None:
+            return True
+    return False

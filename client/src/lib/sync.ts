@@ -71,7 +71,7 @@ export async function sync(store: Store, api: Api, now: () => number = Date.now)
       } catch (error) {
         // Our cursor means nothing to this server any more: too old, or the
         // database was restored. Start again from a snapshot (FR-OFF-14).
-        if (error instanceof ApiError && error.status === 410) await bootstrap(store, api);
+        if (error instanceof ApiError && error.status === 410) await bootstrap(store, api, error.code === "late-event");
         else throw error;
       }
     }
@@ -107,12 +107,12 @@ export async function sync(store: Store, api: Api, now: () => number = Date.now)
   }
 }
 
-async function bootstrap(store: Store, api: Api): Promise<void> {
+async function bootstrap(store: Store, api: Api, keepHistory = false): Promise<void> {
   const { data, offset, round_trip } = await api.bootstrap();
   // The snapshot, cursor and log_id all belong together (see Store.bootstrap); the offset and
   // round trip are only a convenience and are set separately, and only when the server gave us
   // an offset to use.
-  await store.bootstrap(data.snapshot, data.cursor, data.log_id);
+  await store.bootstrap(data.snapshot, data.cursor, data.log_id, keepHistory);
   await store.setMeta({
     round_trip_ms: round_trip,
     ...(offset !== undefined ? { clock_offset: offset } : {}),
@@ -126,7 +126,7 @@ async function bootstrap(store: Store, api: Api): Promise<void> {
 async function pull(store: Store, api: Api): Promise<void> {
   for (;;) {
     const since = store.meta.cursor ?? 0;
-    const { data, offset, round_trip } = await api.pull(since, store.meta.log_id);
+    const { data, offset, round_trip } = await api.pull(since, store.meta.log_id, store.meta.snapshot_cursor ?? since);
     await store.setMeta({
       round_trip_ms: round_trip,
       ...(offset !== undefined ? { clock_offset: offset } : {}),

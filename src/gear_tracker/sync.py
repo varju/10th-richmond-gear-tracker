@@ -15,7 +15,7 @@ from typing import Annotated, Any
 from pydantic import Field, ValidationError
 
 from gear_tracker import calendars, derived, events, notify, views
-from gear_tracker.errors import ApiError, BadRequest, Deactivated, Forbidden, Rebootstrap, Unavailable
+from gear_tracker.errors import ApiError, BadRequest, Deactivated, Forbidden, LateEvent, Rebootstrap, Unavailable
 from gear_tracker.events import NonEmpty, Rejected, Strict, now_ms
 from gear_tracker.flags import add_flag
 
@@ -409,15 +409,19 @@ def pull(
     cursor: int,
     now: int | None = None,
     log: str | None = None,
+    snapshot: int | None = None,
 ) -> dict[str, Any]:
     """Events after a cursor, in seq order. The device calls again until it gets none.
 
     `log` is the log the device's snapshot came from, when it knows one.
+    `snapshot` is the cursor the device's snapshot holds everything up to, when it says.
     """
     _require_active(principal)
     now = now_ms() if now is None else now
     if cursor < 0:
         raise BadRequest("since must be a non-negative integer")
+    if snapshot is not None and snapshot < 0:
+        raise BadRequest("snapshot must be a non-negative integer")
     if log is not None and log != log_id(conn):
         raise Rebootstrap("this is a different database; start again from a snapshot")
 
@@ -436,6 +440,8 @@ def pull(
             if base < now - RETENTION_MS:
                 raise Rebootstrap("cursor is older than the retention window")
         page = events.since(conn, cursor, PAGE_SIZE)
+        if snapshot is not None and page and events.lands_behind(conn, page, min(snapshot, cursor)):
+            raise LateEvent("an older record arrived behind this device's copy; start again from a snapshot")
     finally:
         conn.execute("COMMIT")
 
