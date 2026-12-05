@@ -27,7 +27,8 @@ State = dict[str, dict[str, dict[str, Any]]]
 # of every count in `pool_out` plus `pool_missing`; it is never stored.
 #
 # Derived fields, in DERIVED_FIELDS so a device cannot set them directly:
-#   pool_in          int                          what is on the shelf right now
+#   pool_in          int                          what is on the shelf right now; below 0 when merged
+#                                                check-outs took more than were in, until a recount (FR-INV-83)
 #   pool_out         {holder_id: int > 0}         what each holder has; a holder back at zero is removed
 #   pool_missing     int >= 0                     owned but lost; absent until the first pool_missing (FR-INV-46)
 #   pool_lots        {holder_id: [lot]}           which check-outs each holder's count came from, oldest first:
@@ -46,19 +47,20 @@ State = dict[str, dict[str, dict[str, Any]]]
 # Events, on the pool's own entity (mirrored in inventory.ts's `poolCounts`, `isPool`):
 #   created    {quantity}                            pool_in = quantity, pool_out = {}, pool_reservations = {}
 #   checked_out {holder_id, count, event?,           pool_out[holder_id] += count; pool_in -= count,
-#                reservation_id?}                     clamped at 0 (a device refuses an overdraw,
-#                                                      FR-OUT-55, but merges still add: FR-OUT-24). No
+#                reservation_id?}                     even below 0 (a device refuses an overdraw,
+#                                                      FR-OUT-55, but merges still add: FR-OUT-24), so
+#                                                      owned holds (FR-INV-83). No
 #                                                      supersedes, no conflict rule: counts from any device
 #                                                      just add, whatever the order. A reservation_id also
 #                                                      adds count to pool_reservations[reservation_id];
 #                                                      with none, it adds to nothing.
 #   checked_in  {holder_id?, count}          holder defaults to the actor; pool_out[holder] =
 #                                             max(0, pool_out[holder] - count), removed at 0;
-#                                             pool_in += count (FR-OUT-23). A return says nothing of
-#                                             which event, so it comes off the holder's oldest lots.
+#                                             pool_in += min(count, before) (FR-OUT-23). A return says nothing
+#                                             of which event, so it comes off the holder's oldest lots.
 #                                             A return of more than the holder has out takes the excess off
-#                                             pool_missing, up to what is missing (FR-INV-50); pool_in
-#                                             still gains the whole count.
+#                                             pool_missing, up to what is missing, and pool_in gains that too
+#                                             (FR-INV-50). Any more was returned already and is dropped (FR-INV-83).
 #   event_corrected {movement_id, event?,    a lot from that check-out moves to the new event, and its
 #                    reservation_id?}         count moves between pool_reservations entries.
 #   cleaner_corrected {movement_id, cleaner}  every lot, and the item's movement, that still has a cleaner and
@@ -391,7 +393,8 @@ def apply(entity: dict[str, Any], event: Event) -> None:
                 pool_out = dict(entity.get("pool_out", {}))
                 pool_out[p["holder_id"]] = pool_out.get(p["holder_id"], 0) + p["count"]
                 entity["pool_out"] = pool_out
-                entity["pool_in"] = max(0, entity.get("pool_in", 0) - p["count"])
+                # Below zero when merged check-outs took more than were in; owned holds until a recount (FR-INV-83).
+                entity["pool_in"] = entity.get("pool_in", 0) - p["count"]
                 if p.get("reservation_id") is not None:
                     pool_reservations = dict(entity.get("pool_reservations", {}))
                     pool_reservations[p["reservation_id"]] = pool_reservations.get(p["reservation_id"], 0) + p["count"]
@@ -446,11 +449,12 @@ def apply(entity: dict[str, Any], event: Event) -> None:
                 # them (FR-OUT-23). The holder defaults to whoever is returning it.
                 holder_id = p.get("holder_id") or event.actor_id
                 before = _release(entity, holder_id, p["count"], p.get("cleaner"))
-                entity["pool_in"] = entity.get("pool_in", 0) + p["count"]
-                # Returning more than the holder has out can only be a count marked missing elsewhere (FR-INV-50).
+                # Returning more than the holder has out can only be a count marked missing elsewhere (FR-INV-50),
+                # or one another device returned already, which is dropped so owned holds (FR-INV-83).
                 cleared = min(max(0, p["count"] - before), entity.get("pool_missing", 0))
                 if cleared:
                     entity["pool_missing"] -= cleared
+                entity["pool_in"] = entity.get("pool_in", 0) + min(p["count"], before) + cleared
                 movement = _movement(event)
                 movement["holder_id"] = holder_id
                 entity["movement"] = movement

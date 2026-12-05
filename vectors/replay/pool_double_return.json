@@ -1,0 +1,91 @@
+{
+  "name": "two devices return the same two-unit check-out; the second finds nothing out and credits nothing (FR-INV-83)",
+  "events": [
+    {
+      "id": "00000000000000000000000001",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "created",
+      "actor_id": "alice",
+      "device_id": "a",
+      "device_seq": 1,
+      "effective_at": 1000,
+      "payload": {
+        "name": "Bowls",
+        "generic": true,
+        "pool": true,
+        "quantity": 2
+      }
+    },
+    {
+      "id": "00000000000000000000000002",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "checked_out",
+      "actor_id": "alice",
+      "device_id": "a",
+      "device_seq": 2,
+      "effective_at": 2000,
+      "payload": {
+        "holder_id": "bob",
+        "count": 2
+      }
+    },
+    {
+      "id": "00000000000000000000000004",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "checked_in",
+      "actor_id": "carol",
+      "device_id": "b",
+      "device_seq": 1,
+      "effective_at": 3500,
+      "payload": {
+        "holder_id": "bob",
+        "count": 2
+      }
+    },
+    {
+      "id": "00000000000000000000000003",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "checked_in",
+      "actor_id": "bob",
+      "device_id": "c",
+      "device_seq": 1,
+      "effective_at": 3000,
+      "payload": {
+        "count": 2
+      }
+    }
+  ],
+  "state": {
+    "item": {
+      "bowls": {
+        "name": "Bowls",
+        "generic": true,
+        "pool": true,
+        "quantity": 2,
+        "added_at": 1000,
+        "modified_at": 1000,
+        "status": "in",
+        "holder_id": null,
+        "pool_in": 2,
+        "pool_out": {},
+        "pool_reservations": {},
+        "pool_lots": {},
+        "movement": {
+          "id": "00000000000000000000000004",
+          "type": "checked_in",
+          "holder_id": "bob",
+          "event": null,
+          "reservation_id": null,
+          "actor_id": "carol",
+          "device_id": "b",
+          "at": 3500,
+          "count": 2
+        }
+      }
+    }
+  }
+}

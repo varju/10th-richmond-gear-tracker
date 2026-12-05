@@ -1,5 +1,5 @@
 {
-  "name": "a pool check-out onto an item with no counts yet starts them from zero",
+  "name": "a pool check-out onto an item with no counts yet starts them from zero, in going below it",
   "events": [
     {
       "id": "00000000000000000000000009",
@@ -23,7 +23,7 @@
         "pool_out": {
           "bob": 2
         },
-        "pool_in": 0,
+        "pool_in": -2,
         "pool_reservations": {
           "res1": 2
         },

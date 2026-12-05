@@ -1,5 +1,5 @@
 {
-  "name": "a pool check-in from a holder with nothing out adds to the count and changes no holder",
+  "name": "a pool check-in from a holder with nothing out credits nothing and changes no holder",
   "events": [
     {
       "id": "00000000000000000000000010",
@@ -21,7 +21,7 @@
       "bare": {
         "pool_out": {},
         "pool_lots": {},
-        "pool_in": 3,
+        "pool_in": 0,
         "movement": {
           "id": "00000000000000000000000010",
           "type": "checked_in",

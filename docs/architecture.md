@@ -550,6 +550,13 @@ owned falls. The field is absent until the first mark, so existing vectors do no
 holder, and its return of that count clears the missing count: a return of more than the holder has out takes the excess
 off `pool_missing` (FR-INV-50).
 
+A return credits `pool_in` with what the holder had out plus what it clears from `pool_missing`; any more was returned
+already by another device and is dropped. Check-outs merged from two devices can take more than are in: `pool_in` goes
+below zero instead of stopping there, so owned holds (FR-INV-83). An older build still floors `pool_in` and credits a
+whole return, so after such a race it shows owned too high until a recount or its next update. A return that sorts
+before its own check-out, from a clock set wrong, finds nothing out and credits nothing; owned stays right, but the
+holder's count needs correcting.
+
 The session event (FR-OUT-05) is a device setting in `meta`, for plain scanning. A check-out made with no session
 running, or before its event is answered, moves at once with no event and no reservation. Its movement id joins
 `session_waiting`, which starts the session. A strip then asks the event: the bar above the viewfinder on the scan
@@ -690,11 +697,11 @@ that one links it, so last year's camp does not hide this year's. Within one nam
 a new row, so gear still out from last year is not dated with this year's (FR-RES-33). A pool is read through
 `pool_lots`, which replay keeps per holder and check-out: its event, reservation, day and remaining count. A return
 names no event, so it comes off the holder's oldest lots. That rule lives only in replay, so changing it rewrites
-nothing in the log. A new derived field needs `gear-admin rebuild` on the server, and `SNAPSHOT_VERSION` in `store.ts`
-makes each device fetch a fresh snapshot. Counts on a pool join the new reservation as a quantity line, and It's with us
-offers only a pool's counts under the reservation's own name. The new reservation is a `created` naming each item, then
-one `event_corrected` per item, as FR-RES-17 does. Units are named one by one, not as a generic line. An item that fails
-to link stays on the list, unpacked, with It's with us to try again.
+nothing in the log. A new derived field, or a change to a replay rule, needs `gear-admin rebuild` on the server after
+the deploy, and `SNAPSHOT_VERSION` in `store.ts` makes each device fetch a fresh snapshot. Counts on a pool join the new
+reservation as a quantity line, and It's with us offers only a pool's counts under the reservation's own name. The new
+reservation is a `created` naming each item, then one `event_corrected` per item, as FR-RES-17 does. Units are named one
+by one, not as a generic line. An item that fails to link stays on the list, unpacked, with It's with us to try again.
 
 Conflicts are checked on the device, against the state it has (FR-RES-05, FR-RES-15). Two phones offline can both save
 clashing reservations; both land, and the reservation page then names the clash. That is the same trade as the in-use

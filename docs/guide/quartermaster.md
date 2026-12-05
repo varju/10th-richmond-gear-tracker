@@ -54,7 +54,9 @@ running says so on the computer home screen until you finish it.
 ### Recount a stack
 
 Open the stack and tap **Recount**. Say how many are in the locker right now. Why is optional: a delivery, a breakage, a
-proper count. It resets what is on the shelf; what people already have out is untouched.
+proper count. It resets what is on the shelf; what people already have out is untouched. An in count below zero means
+phones that were offline took more than the app knew of: check in what each holder has brought back, or correct a
+duplicate check-out. Recount only the shelf.
 
 ### A stack comes back one short
 

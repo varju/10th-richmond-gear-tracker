@@ -165,6 +165,24 @@ test("a recount needs no reason, and its history line has no colon (FR-INV-35)",
   expect(line.textContent).not.toMatch(/null|by Alice:/);
 });
 
+test("Recount starts at zero when in is below zero (FR-INV-83)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 3);
+  for (const holder of ["alice", "carol"])
+    await store.record({
+      entity_type: "item",
+      entity_id: bowls,
+      type: "checked_out",
+      actor_id: holder,
+      payload: { holder_id: holder, count: 3 },
+    });
+  expect(inv.item(store.state, bowls)?.pool_in).toBe(-3);
+  navigate(`/items/${bowls}`);
+  renderInShell(<ItemPage store={store} id={bowls} />);
+
+  await user.click(screen.getByRole("button", { name: "Recount" }));
+  expect(screen.getByLabelText("How many")).toHaveValue(0);
+});
+
 test("a blank count cannot be recounted", async () => {
   const bowls = await act.createPool(store, { name: "Bowls" }, 20);
   navigate(`/items/${bowls}`);

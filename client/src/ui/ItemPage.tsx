@@ -1700,7 +1700,7 @@ export function PoolActions({
       pickAtHome(`${atHome[0]?.holder_id}\0${atHome[0]?.key}`);
     } else {
       setHolder(null);
-      setCount(next === "recount" ? String(counts.in) : "1");
+      setCount(next === "recount" ? String(Math.max(0, counts.in)) : "1");
     }
   }
 
@@ -1843,7 +1843,7 @@ export function PoolActions({
       {overdraw && (
         <div className="row">
           <p className="notice" role="note">
-            Only {counts.in} in. Are there more here?
+            Only {Math.max(0, counts.in)} in. Are there more here?
           </p>
           <button type="button" disabled={busy} onClick={recountFirst}>
             Recount

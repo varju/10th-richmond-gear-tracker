@@ -53,20 +53,6 @@ to the old cursor gave a successful empty page from pull while the server held a
 
 Code: [Log checks](../src/gear_tracker/sync.py), [restore procedure](../docs/deploy.md).
 
-## Concurrent pool returns create inventory
-
-Both replay implementations credit the full return count to `pool_in`, even when a prior return has exhausted the
-holder's balance and there is no missing stock to clear. Two devices can legitimately see the same balance before either
-syncs. In a replay check, returning a two-unit checkout twice left four units owned and in. Checkout has a related
-accounting error when concurrent checkouts overdraw the same stock. It floors the incoming balance at zero and credits
-the full outgoing amount, also increasing owned stock.
-
-**Considered:** preserve the inventory total in replay and surface unresolved quantities when movements exceed the stock
-they can account for.
-
-Code: [Python checkout and return](../src/gear_tracker/replay.py), [TypeScript return](../client/src/lib/replay.ts),
-[owned count](../client/src/lib/inventory.ts).
-
 ## A failed follow-up is never retried
 
 When an event is stored but its follow-up fails, the failure is logged and nothing runs it again. A resend finds the
@@ -76,6 +62,15 @@ that do not know `deleted`.
 **Considered:** run the follow-up again on resend, with each step safe to repeat.
 
 Code: [Server push, follow-up](../src/gear_tracker/sync.py).
+
+## A repeated return can clear another holder's missing count
+
+A return of more than the holder has out takes the excess off `pool_missing` (FR-INV-50). A second device returning the
+same gear again looks the same, so it can clear a count someone else marked missing.
+
+**Considered:** none yet.
+
+Code: [Python return](../src/gear_tracker/replay.py), [TypeScript return](../client/src/lib/replay.ts).
 
 ## A resend is accepted without checking who sent it
 

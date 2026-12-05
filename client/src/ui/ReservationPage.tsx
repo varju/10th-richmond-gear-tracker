@@ -47,7 +47,7 @@ const MODES = [
 /** How many of a pool to check out for this line, taken in one count (FR-RES-13, FR-OUT-22). */
 function PoolCheckout({ store, r, itemId, max }: { store: Store; r: Reservation; itemId: string; max: number }) {
   const pool = item(store.state, itemId);
-  const have = pool ? poolCounts(pool).in : 0;
+  const have = pool ? Math.max(0, poolCounts(pool).in) : 0;
   const [count, setCount] = useState(String(Math.min(max, have)));
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);

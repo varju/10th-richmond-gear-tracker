@@ -1,5 +1,5 @@
 {
-  "name": "taking more than are in clamps pool_in at zero and never blocks (FR-OUT-22)",
+  "name": "taking more than are in never blocks; pool_in goes below zero so owned holds (FR-OUT-22, FR-INV-83)",
   "events": [
     {
       "id": "01000000000000000000000001",
@@ -43,7 +43,7 @@
         "modified_at": 1000,
         "status": "in",
         "holder_id": null,
-        "pool_in": 0,
+        "pool_in": -2,
         "pool_out": {
           "bob": 5
         },

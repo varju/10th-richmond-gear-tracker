@@ -21,7 +21,8 @@ export type State = Record<string, Record<string, Fields>>;
 // `isPool` in inventory.ts, not directly.
 //
 // Derived fields, never set by a device:
-//   pool_in           number                          what is on the shelf right now
+//   pool_in           number                          what is on the shelf right now; below 0 when merged
+//                                                     check-outs took more than were in, until a recount (FR-INV-83)
 //   pool_out          Record<holder_id, number>       what each holder has; a holder back at zero is removed
 //   pool_missing      number (>= 0)                   owned but lost; absent until the first pool_missing (FR-INV-46)
 //   pool_reservations Record<reservation_id, number>  how many went out for each reservation, ever
@@ -40,19 +41,20 @@ export type State = Record<string, Record<string, Fields>>;
 // Events, on the pool's own entity (mirrored in views.py's `pool_counts`, `is_pool`):
 //   created    {quantity}                            pool_in = quantity, pool_out = {}, pool_reservations = {}
 //   checked_out {holder_id, count, event?,           pool_out[holder_id] += count; pool_in -= count,
-//                reservation_id?}                     clamped at 0 (a device refuses an overdraw,
-//                                                      FR-OUT-55, but merges still add: FR-OUT-24). No
+//                reservation_id?}                     even below 0 (a device refuses an overdraw,
+//                                                      FR-OUT-55, but merges still add: FR-OUT-24), so
+//                                                      owned holds (FR-INV-83). No
 //                                                      supersedes, no conflict rule: counts from any device
 //                                                      just add, whatever the order. A reservation_id also
 //                                                      adds count to pool_reservations[reservation_id];
 //                                                      with none, it adds to nothing. Adds a lot under the holder.
 //   checked_in  {holder_id?, count}          holder defaults to the actor; pool_out[holder] =
 //                                             max(0, pool_out[holder] - count), removed at 0;
-//                                             pool_in += count (FR-OUT-23). A return says nothing of
-//                                             which event, so it comes off the holder's oldest lots.
+//                                             pool_in += min(count, before) (FR-OUT-23). A return says nothing
+//                                             of which event, so it comes off the holder's oldest lots.
 //                                             A return of more than the holder has out takes the excess off
-//                                             pool_missing, up to what is missing (FR-INV-50); pool_in
-//                                             still gains the whole count.
+//                                             pool_missing, up to what is missing, and pool_in gains that too
+//                                             (FR-INV-50). Any more was returned already and is dropped (FR-INV-83).
 //   event_corrected {movement_id, event?,    a lot from that check-out moves to the new event, and its
 //                    reservation_id?}         count moves between pool_reservations entries.
 //   cleaner_corrected {movement_id, cleaner}  every lot, and the item's movement, that still has a cleaner and
@@ -485,7 +487,8 @@ export function apply(entity: Fields, event: ReplayEvent): void {
         const poolOut = { ...((entity.pool_out ?? {}) as PoolOut) };
         poolOut[holderId] = (poolOut[holderId] ?? 0) + count;
         entity.pool_out = poolOut;
-        entity.pool_in = Math.max(0, ((entity.pool_in as number | undefined) ?? 0) - count);
+        // Below zero when merged check-outs took more than were in; owned holds until a recount (FR-INV-83).
+        entity.pool_in = ((entity.pool_in as number | undefined) ?? 0) - count;
         if (p.reservation_id != null) {
           const poolReservations = { ...((entity.pool_reservations ?? {}) as PoolReservations) };
           const reservationId = p.reservation_id as string;
@@ -542,10 +545,11 @@ export function apply(entity: Fields, event: ReplayEvent): void {
         const holderId = (p.holder_id as string | undefined) ?? event.actor_id;
         const count = p.count as number;
         const before = release(entity, holderId, count, p.cleaner as string | undefined);
-        entity.pool_in = ((entity.pool_in as number | undefined) ?? 0) + count;
-        // Returning more than the holder has out can only be a count marked missing elsewhere (FR-INV-50).
+        // Returning more than the holder has out can only be a count marked missing elsewhere (FR-INV-50),
+        // or one another device returned already, which is dropped so owned holds (FR-INV-83).
         const cleared = Math.min(Math.max(0, count - before), (entity.pool_missing as number | undefined) ?? 0);
         if (cleared) entity.pool_missing = (entity.pool_missing as number) - cleared;
+        entity.pool_in = ((entity.pool_in as number | undefined) ?? 0) + Math.min(count, before) + cleared;
         const m = movement(event);
         m.holder_id = holderId;
         entity.movement = m;

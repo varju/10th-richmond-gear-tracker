@@ -1,0 +1,100 @@
+{
+  "name": "two devices each take all three of a pool offline; in goes to -3 and owned stays 3 (FR-OUT-24, FR-INV-83)",
+  "events": [
+    {
+      "id": "00000000000000000000000001",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "created",
+      "actor_id": "alice",
+      "device_id": "a",
+      "device_seq": 1,
+      "effective_at": 1000,
+      "payload": {
+        "name": "Bowls",
+        "generic": true,
+        "pool": true,
+        "quantity": 3
+      }
+    },
+    {
+      "id": "00000000000000000000000003",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "checked_out",
+      "actor_id": "carol",
+      "device_id": "b",
+      "device_seq": 1,
+      "effective_at": 2500,
+      "payload": {
+        "holder_id": "carol",
+        "count": 3
+      }
+    },
+    {
+      "id": "00000000000000000000000002",
+      "entity_type": "item",
+      "entity_id": "bowls",
+      "type": "checked_out",
+      "actor_id": "bob",
+      "device_id": "c",
+      "device_seq": 1,
+      "effective_at": 2000,
+      "payload": {
+        "holder_id": "bob",
+        "count": 3
+      }
+    }
+  ],
+  "state": {
+    "item": {
+      "bowls": {
+        "name": "Bowls",
+        "generic": true,
+        "pool": true,
+        "quantity": 3,
+        "added_at": 1000,
+        "modified_at": 1000,
+        "status": "in",
+        "holder_id": null,
+        "pool_in": -3,
+        "pool_out": {
+          "bob": 3,
+          "carol": 3
+        },
+        "pool_reservations": {},
+        "pool_lots": {
+          "bob": [
+            {
+              "id": "00000000000000000000000002",
+              "count": 3,
+              "event": null,
+              "reservation_id": null,
+              "at": 2000
+            }
+          ],
+          "carol": [
+            {
+              "id": "00000000000000000000000003",
+              "count": 3,
+              "event": null,
+              "reservation_id": null,
+              "at": 2500
+            }
+          ]
+        },
+        "movement": {
+          "id": "00000000000000000000000003",
+          "type": "checked_out",
+          "holder_id": "carol",
+          "event": null,
+          "reservation_id": null,
+          "actor_id": "carol",
+          "device_id": "b",
+          "at": 2500,
+          "count": 3
+        }
+      }
+    }
+  }
+}

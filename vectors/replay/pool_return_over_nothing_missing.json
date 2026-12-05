@@ -1,5 +1,5 @@
 {
-  "name": "an over-return with nothing missing only inflates pool_in, as before (FR-INV-50)",
+  "name": "an over-return with nothing missing credits only what was out (FR-INV-50, FR-INV-83)",
   "events": [
     {
       "id": "01000000000000000000000001",
@@ -56,7 +56,7 @@
         "modified_at": 1000,
         "status": "in",
         "holder_id": null,
-        "pool_in": 14,
+        "pool_in": 12,
         "pool_out": {},
         "pool_reservations": {},
         "pool_lots": {},

@@ -1896,7 +1896,7 @@ def check_out(
         if it.get("retired"):
             raise BadRequest("retired items cannot be checked out")
         if pool and count > (have := views.pool_counts(it)["in"]):
-            raise BadRequest(f"only {have} in; recount first if there are more")
+            raise BadRequest(f"only {max(0, have)} in; recount first if there are more")
         if not pool and it.get("status") == "out":
             raise Conflict(f"already out with {views.user_name(state, it.get('holder_id'))}")
         movement_id = new_ulid()

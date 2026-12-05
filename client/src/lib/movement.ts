@@ -245,7 +245,7 @@ export interface PoolCheckInOptions {
 
 /** Refuse taking more of a pool than this device shows in (FR-OUT-55). */
 export function refuseOverdraw(it: Item, count: number) {
-  const have = poolCounts(it).in;
+  const have = Math.max(0, poolCounts(it).in);
   if (count > have) throw new Error(`only ${have} in`);
 }
 
@@ -279,8 +279,7 @@ export async function checkOutPool(store: Store, itemId: string, options: PoolCh
 /**
  * Return some of a pool (FR-OUT-23): what is left over stays against the holder's name. Anyone
  * can return another's, named by `holder_id`; it defaults to whoever is signed in. Returning more
- * than that holder has out would inflate `pool_in` for good (replay floors `pool_out` at zero but
- * still credits the whole count), so it is refused here instead.
+ * than that holder has out is refused; replay would clear it from missing, then drop the rest (FR-INV-50, FR-INV-83).
  */
 export async function checkInPool(store: Store, itemId: string, options: PoolCheckInOptions) {
   const it = poolItem(store, itemId);

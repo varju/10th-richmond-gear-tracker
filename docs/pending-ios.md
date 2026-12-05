@@ -12,6 +12,8 @@ What the app does differently.
 - Folds shut during one search no longer stay shut for an unrelated one.
 - Swipe back is switched once per draft change, not off and on again.
 - **Unsent records** no longer offers **Delete**; fix a mistake with the usual corrections.
+- A stack's owned count no longer grows when two phones return the same gear or take more than were in; its in count can
+  drop below zero instead.
 
 ## Chores
 
@@ -19,3 +21,4 @@ What the app does differently.
 - Coming back to the front, or window focus, re-reads the stored records before syncing, for the web's second tab.
 - The Admin guide says demoting or deactivating an Admin stops the links they made.
 - Client packages updated, including Capacitor 8.6.2, the code reader (zxing-wasm 3.1.7) and marked 18.3.0.
+- The Quartermaster guide says what to do about an in count below zero.
