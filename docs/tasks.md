@@ -62,6 +62,13 @@ Chore. `make check` failed once on `Weighing.test.tsx`, which test unknown; it p
 **Considered:** about 400 runs under CPU load and parallel suites, and 35 with random timer delays: no failure. Next
 time, keep the failing test's name and message.
 
+### Reservations test flakes under load
+
+Chore. `Reservations.test.tsx` "a pool line that said None in offers the count again when stock comes back" failed once
+with three full client suites running in parallel.
+
+**Considered:** none yet.
+
 ### Upgrade Capacitor to 9
 
 Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
