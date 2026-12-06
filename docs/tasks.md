@@ -110,7 +110,9 @@ copy tool and its sign-in already run on the host.
   how many hours without one (default 36). The assistant gets matching tools.
 - Needs requirements. The screen reaches iPhones, so add it to `docs/pending-ios.md`.
 
-Open question: a tested restore. Host specifics stay out of this repository (see [deploy.md](deploy.md)).
+- Restore once at setup: fetch last night's off-site copy, restore it locally, and check items and photos. Write the
+  disaster recovery steps (a lost host, from the off-site copy) in `docs/deploy.md`. Host specifics stay out of this
+  repository (see [deploy.md](deploy.md)).
 
 ## Could
 
