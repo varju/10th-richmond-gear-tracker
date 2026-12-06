@@ -12,7 +12,7 @@ export function openDb(name: string = DB_NAME, factory: IDBFactory = indexedDB):
     if (!has("meta")) db.createObjectStore("meta");
     // Every event this device knows: pulled from the server, or recorded here and waiting to go.
     if (!has("events")) db.createObjectStore("events", { keyPath: "id" });
-    // Photos taken with no signal, waiting to upload (FR-INV-11). Gone once the server has them.
+    // Photos taken with no signal, waiting to upload (FR-INV-11). Gone once the server has them, or a refused one is discarded.
     if (!has("photos")) db.createObjectStore("photos", { keyPath: "id" });
   };
   return req(request);

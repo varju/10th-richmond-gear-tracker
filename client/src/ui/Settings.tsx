@@ -3,6 +3,7 @@ import { useAppVersion } from "../lib/appVersion";
 import type { Store } from "../lib/store";
 import { plural, syncLabel } from "./labels";
 import { Page } from "./Page";
+import { useRefusedPhotos } from "./SettingsRefused";
 import { useStore } from "../useStore";
 import { PrivacyLink } from "./PrivacyLink";
 import { RouteLink } from "./RouteLink";
@@ -16,6 +17,7 @@ interface Props {
 export function Settings({ store, shell }: Props) {
   useStore(store);
   const app = useAppVersion();
+  const refused = store.rejected.length + (useRefusedPhotos(store)?.length ?? 0);
 
   return (
     <Page
@@ -45,9 +47,7 @@ export function Settings({ store, shell }: Props) {
         {store.pending.length > 0 && (
           <RouteLink to="/settings/unsent">{plural(store.pending.length, "unsent record")}</RouteLink>
         )}
-        {store.rejected.length > 0 && (
-          <RouteLink to="/settings/refused">{plural(store.rejected.length, "record")} the server refused</RouteLink>
-        )}
+        {refused > 0 && <RouteLink to="/settings/refused">{plural(refused, "record")} the server refused</RouteLink>}
         <RouteLink to="/settings/devices">Your devices</RouteLink>
         <RouteLink to="/settings/notifications">Notifications</RouteLink>
         <RouteLink to="/settings/assistant">AI assistant</RouteLink>

@@ -21,6 +21,8 @@ What the app does differently.
 - **Delete for good…** is replaced by "Cannot delete: return it first." while any of a stack, or an item, is out.
 - A reset link that no longer works says to sign in with the password from another link, or ask an Admin, and links to
   **Sign in**.
+- A photo the server refuses no longer vanishes: it is listed under **records the server refused**, with the reason,
+  until **Discard**.
 
 ## Chores
 

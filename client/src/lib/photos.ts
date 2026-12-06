@@ -69,10 +69,15 @@ export async function queuePhoto(store: Store, on: EntityRef, file: Blob): Promi
   return id;
 }
 
-/** What is still waiting to go up, for everything or for one entity. */
+/** What is still waiting to go up, for everything or for one entity. A refused photo is not waiting. */
 export async function pendingPhotos(store: Store, on?: EntityRef): Promise<QueuedPhoto[]> {
-  const all = await store.queuedPhotos();
+  const all = (await store.queuedPhotos()).filter((p) => p.refused === undefined);
   return on ? all.filter((p) => p.entity_type === on.entity_type && p.entity_id === on.entity_id) : all;
+}
+
+/** Photos the server will not take, most recent first (Settings, "records the server refused"). */
+export async function refusedPhotos(store: Store): Promise<QueuedPhoto[]> {
+  return (await store.queuedPhotos()).filter((p) => p.refused !== undefined).reverse();
 }
 
 /** A refusal a retry cannot fix: the photo itself is the problem, so sending it again would just get the same answer. */
@@ -81,12 +86,17 @@ const PERMANENT_REFUSAL = new Set([400, 404, 413, 415]);
 /**
  * Send what is waiting, oldest first. Stops quietly, keeping the rest of the queue, at the first
  * sign of no network, or of a problem a retry might fix (a 5xx, a stale token, a rate limit): the
- * bytes here are the only copy of the photo until the server has them, so nothing but a
- * refusal that will never change its answer is grounds for dropping one.
+ * bytes here are the only copy of the photo until the server has them. A refusal that will never
+ * change its answer marks that photo refused and moves on; it stays on the device until discarded.
  */
 export async function uploadPhotos(store: Store, api: Api): Promise<number> {
   let sent = 0;
-  for (const photo of await store.queuedPhotos()) {
+  for (const photo of await pendingPhotos(store)) {
+    // The server may not know the entity yet; it would refuse the photo for good.
+    const unborn = store.pending.some(
+      (e) => e.type === "created" && e.entity_type === photo.entity_type && e.entity_id === photo.entity_id,
+    );
+    if (unborn) continue;
     try {
       const blob = new Blob([photo.bytes], { type: photo.content_type });
       await api.uploadPhoto(photo.id, photo.entity_type, photo.entity_id, blob, photo.content_type);
@@ -98,7 +108,9 @@ export async function uploadPhotos(store: Store, api: Api): Promise<number> {
         );
         return sent;
       }
-      console.warn(`photo ${photo.id} refused: ${error.message}`);
+      const reason = error.code === "error" || !error.message ? `refused with HTTP ${error.status}` : error.message;
+      await store.refusePhoto(photo.id, reason);
+      continue;
     }
     await store.dropQueuedPhoto(photo.id);
     sent++;

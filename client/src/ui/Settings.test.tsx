@@ -180,3 +180,18 @@ test("the web build shows no app version", async () => {
   mount();
   expect(screen.queryByText(/^App /)).not.toBeInTheDocument();
 });
+
+test("a refused photo counts with the refused records", async () => {
+  const tent = await act.createItem(store, { name: "Tent 1" });
+  await store.queuePhoto({
+    id: "01000000000000000000000AAA",
+    entity_type: "item",
+    entity_id: tent,
+    bytes: new ArrayBuffer(3),
+    content_type: "image/jpeg",
+    created_at: T0,
+    refused: "a photo may be at most 5 MB",
+  });
+  mount();
+  expect(await screen.findByRole("link", { name: "1 record the server refused" })).toBeInTheDocument();
+});

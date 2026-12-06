@@ -28,18 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A refused photo disappears silently
-
-The client keeps the queued bytes as the only upload copy, but on a permanent HTTP refusal it logs to the console,
-deletes the queue entry, and increments the sent counter. The photo then disappears from the waiting count with no
-visible failure. This can happen when a picture remains larger than the server limit after local fallback or when a
-ticket was removed while the device was offline.
-
-**Considered:** validate size before queuing where possible and keep a visible failed-upload state with an explicit
-dismissal.
-
-Code: [Photo queue, upload refusal](../client/src/lib/photos.ts), [waiting indicator](../client/src/ui/Photos.tsx).
-
 ## A time-zone recurrence aborts calendar refresh
 
 The recurrence parser builds a new `DTSTART` line from the encoded value and drops its `TZID` parameter. It then

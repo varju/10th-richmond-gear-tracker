@@ -101,6 +101,8 @@ export interface QueuedPhoto {
   bytes: ArrayBuffer;
   content_type: string;
   created_at: number;
+  /** The server's reason it will not take this photo. Never sent again; kept until the person discards it. */
+  refused?: string;
 }
 
 export interface Recording {
@@ -522,6 +524,16 @@ export class Store {
   async queuePhoto(photo: QueuedPhoto): Promise<void> {
     const tx = this.db.transaction("photos", "readwrite");
     tx.objectStore("photos").put(photo);
+    await done(tx);
+    this.notify();
+  }
+
+  /** Mark a queued photo refused, unless it was discarded or marked meanwhile. */
+  async refusePhoto(id: string, reason: string): Promise<void> {
+    const tx = this.db.transaction("photos", "readwrite");
+    const os = tx.objectStore("photos");
+    const row = await req(os.get(id) as IDBRequest<QueuedPhoto | undefined>);
+    if (row && row.refused === undefined) os.put({ ...row, refused: reason });
     await done(tx);
     this.notify();
   }
