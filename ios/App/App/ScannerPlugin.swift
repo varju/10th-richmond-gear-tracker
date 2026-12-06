@@ -365,6 +365,9 @@ class ScannerPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureMetadataOutputObjects
             guard self.scanning else { return }
             self.queue.async {
                 if !self.session.isRunning { self.session.startRunning() }
+                // A session that resumes from an interruption posts no start, so nothing else re-aims it.
+                guard self.session.isRunning, !self.session.isInterrupted else { return }
+                DispatchQueue.main.async { if self.scanning { self.aim() } }
             }
         }
     }

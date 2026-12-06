@@ -43,6 +43,7 @@ What the app does differently.
 - A search on the home screen shows the count, **Filters** and list that **All items** shows in place of the alerts, and
   Back brings its filters back.
 - **Settings** > **Backups**, for Admins, shows the last off-site copy and sets who is mailed when copies stop.
+- The scanner re-aims when the camera comes back from a call or other interruption.
 
 ## Chores
 

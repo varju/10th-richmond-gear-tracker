@@ -20,31 +20,6 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Should
 
-### Scanner stops reading with the camera live
-
-Bug. Once in the iPhone app, the scan screen showed a live picture but read no codes. Home, then Scan again, fixed it.
-What came before is not known; no way to reproduce it yet.
-
-The app scans natively (`ios/App/App/ScannerPlugin.swift`), so the web scanner's suspects do not apply. A code read
-found no clear cause. Suspects, most likely first:
-
-1. Focus or zoom stuck: `configure()` limits autofocus to near, and `aim()` zooms up to 3x. A fresh start re-aims, which
-   fits Home then Scan fixing it.
-2. The picture was frozen, not live: a native pause, or a heat interruption.
-3. A stale `rectOfInterest`, if `aim()` ran during an interruption and nothing re-aimed after.
-4. An IndexedDB write that never settles: `seen()` in plain mode, or `bindCode` in Scan new code, where `bound.current`
-   then drops every code.
-
-**Next:** when it happens again, long-press the viewfinder to show the diagnostics line, and screenshot it before
-leaving the screen.
-
-**Decided:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a few
-seconds. A guess; ship it anyway, and keep the diagnostics line.
-
-**Shelved:** four review rounds on the local `scanner` branch kept finding timing faults in the idle refocus (a 5-second
-timer, a cap of 3, a one-shot focus pass). Re-aiming on resume and after an interruption is small and sound. Open
-question: drop the idle refocus and ship only that, or keep going.
-
 ### A saved event over stock shows no warning
 
 Bug. An event can end up asking for more than we own after it is saved: a unit retired, a stack written off, or a save
@@ -283,6 +258,15 @@ depends on glob 14 or later.
 ### Upgrade @testing-library/jest-dom to 8
 
 Chore. Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
+
+### Scanner may still stop reading
+
+Bug. Re-aiming after an interruption shipped as a guess. If it happens again, long-press the viewfinder and screenshot
+the diagnostics line. Suspects left: stuck focus or zoom, a frozen picture (native pause or heat), or an IndexedDB write
+that never settles (`seen()` in plain mode, or `bindCode`).
+
+**Considered:** re-trigger focus when nothing is read for a few seconds. Four review rounds on the local `scanner`
+branch kept finding timing faults, so it was left out.
 
 ## Won't
 
