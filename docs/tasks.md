@@ -38,8 +38,8 @@ found no clear cause. Suspects, most likely first:
 **Next:** when it happens again, long-press the viewfinder to show the diagnostics line, and screenshot it before
 leaving the screen.
 
-**Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
-few seconds. A guess until the diagnostics say which.
+**Decided:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a few
+seconds. A guess; ship it anyway, and keep the diagnostics line.
 
 ### Two tabs pulling at once
 
