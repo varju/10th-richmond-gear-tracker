@@ -331,6 +331,11 @@ Half an hour after `gear-backup`:
 
 `--to` is what **Settings** > **Backups** shows. Name the place, not a URL with a key in it.
 
+Or keep both jobs in the compose file, beside the server: a second service built `FROM` the gear image, with rclone and
+a cron daemon added, mounting the same data folder. It runs `gear-backup` and `gear-admin` against `/data/gear.db`
+itself, so it needs no `docker exec` and no Docker socket. Rebuild it with every new gear image, or it runs old tools
+against a newer database.
+
 **Settings** > **Backups** shows when the last copy landed and where. Tick the Admins to mail and set the hours (36 by
 default). Each is mailed once when copies stop, through the account under [Sending mail](#sending-mail). Nothing is
 mailed before the first report.
