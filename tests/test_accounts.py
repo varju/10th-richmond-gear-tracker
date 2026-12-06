@@ -1091,6 +1091,16 @@ def test_joining_with_an_email_already_in_use_is_a_conflict(db, admin):
         use_join_link(db, made["token"], email="alex@example.org")
 
 
+def test_joining_with_the_servers_device_id_is_refused_and_leaves_no_account(db, admin):
+    made = make_join_link(db, admin, now=T0)
+    with pytest.raises(BadRequest):
+        use_join_link(db, made["token"], device=SERVER_DEVICE, now=T0)
+    assert accounts.user_id_of(db, "bea@example.org") is None
+
+    session = use_join_link(db, made["token"], device="phone-b", now=T0)
+    assert session.user["name"] == "Bea"
+
+
 def test_revoking_a_join_link_drops_it_from_the_list(db, admin):
     made = make_join_link(db, admin, now=T0)
     accounts.revoke_join_link(db, admin, made["id"], now=T0)

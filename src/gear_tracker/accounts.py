@@ -647,6 +647,7 @@ def join(conn: sqlite3.Connection, body: Join, now: int | None = None, client: C
     """
     now = now_ms() if now is None else now
     passwords.check_new(body.password)
+    _check_device(body.device_id)
     link = conn.execute("SELECT * FROM join_links WHERE token_hash = ?", (_hash_token(body.link),)).fetchone()
     if link is None or link["revoked_at"] is not None or (link["expires_at"] is not None and link["expires_at"] <= now):
         raise Unauthorized("this link is not valid")

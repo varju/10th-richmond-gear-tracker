@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Joining with the server's device ID leaves a half-made join
-
-A join with the device ID `server` is refused only after the account and password are saved. No "new account" mail is
-sent, and a retry says the account exists.
-
-**Considered:** check the device ID before making the account, as sign-in does.
-
-Code: [`join`](../src/gear_tracker/accounts.py).
-
 ## A replaced reset link says it was used
 
 After one reset link is redeemed, opening another says it has already been used and to ask an Admin for a new one,
@@ -455,3 +446,21 @@ Code: [Binding rules](../src/gear_tracker/sync.py).
 and `Weighing.test.tsx`; both passed on rerun. Neither is one of the two known timing flakes.
 
 **Considered:** none yet.
+
+## A busy database can leave a half-made join
+
+`join` saves the account, its `created` event, the password and the session as separate statements. A busy database
+after the account is saved leaves no password and no mail, and a retry says the account exists.
+
+**Considered:** do the writes after hashing in one transaction, as `redeem` does, and send the mail after the commit.
+
+Code: [`join`](../src/gear_tracker/accounts.py).
+
+## A device ID can pass for the assistant's
+
+`_check_device` refuses only `server`. A sign-in or join with a device ID starting `mcp-` gets a session the assistant
+endpoint accepts as its own, so the server numbers that device's events and the app lists it as an assistant.
+
+**Considered:** refuse the assistant prefix in `_check_device` too.
+
+Code: [`_check_device`](../src/gear_tracker/accounts.py), [assistant sessions](../src/gear_tracker/assistant.py).
