@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A busy database counts a right password as wrong
-
-Sign-in counts each attempt before checking it. If opening the session then fails on a busy database, the count stays.
-On the fifth try the account stays locked.
-
-**Considered:** take the attempt back when `_succeed` fails for any reason but a refusal.
-
-Code: [`sign_in` and `_succeed`](../src/gear_tracker/accounts.py).
-
 ## Joining with the server's device ID leaves a half-made join
 
 A join with the device ID `server` is refused only after the account and password are saved. No "new account" mail is

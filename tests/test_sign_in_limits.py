@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sqlite3
 import threading
 import time
 
@@ -362,6 +363,36 @@ def test_a_busy_refusal_is_not_counted_as_a_wrong_password(db, admin, monkeypatc
         for _ in held:
             passwords._slots.release()
     assert attempt(db, "correct horse").user["id"] == admin.user_id
+
+
+def test_a_right_password_that_meets_a_busy_database_is_not_counted(db_path, db, admin, monkeypatch):
+    verify = passwords.verify
+    unreserve = accounts._unreserve
+    holder = sqlite3.connect(db_path, isolation_level=None, check_same_thread=False)
+
+    def verify_then_hold(*args):
+        out = verify(*args)
+        holder.execute("BEGIN IMMEDIATE")
+        return out
+
+    def release_then_unreserve(*args):
+        holder.execute("ROLLBACK")
+        unreserve(*args)
+
+    try:
+        fail(db, 3)
+        db.execute("PRAGMA busy_timeout = 20")
+        monkeypatch.setattr(passwords, "verify", verify_then_hold)
+        monkeypatch.setattr(accounts, "_unreserve", release_then_unreserve)
+        with pytest.raises(sqlite3.OperationalError, match="locked"):
+            attempt(db, "correct horse")
+        monkeypatch.undo()
+    finally:
+        holder.close()
+    with pytest.raises(Unauthorized):
+        attempt(db)
+    with pytest.raises(Locked):
+        attempt(db)
 
 
 @pytest.mark.parametrize("locker_first", [True, False])

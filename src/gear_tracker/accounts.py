@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import secrets
 import sqlite3
@@ -476,6 +477,14 @@ def _unreserve(conn: sqlite3.Connection, email: str, locked_by_me: int | None) -
     _immediate(conn, work)
 
 
+def _take_back(conn: sqlite3.Connection, email: str, locked_by_me: int | None) -> None:
+    """`_unreserve` for an error already on its way out: if this fails too, the first error is the one to see."""
+    try:
+        _unreserve(conn, email, locked_by_me)
+    except Exception:
+        logging.getLogger(__name__).exception("could not take back a sign-in attempt")
+
+
 def _succeed(
     conn: sqlite3.Connection,
     email: str,
@@ -532,7 +541,7 @@ def sign_in(
         row = conn.execute("SELECT password_hash FROM accounts WHERE email = ?", (email,)).fetchone()
         right = passwords.verify(row["password_hash"] if row else None, body.password)
     except BaseException:
-        _unreserve(conn, email, locked_until)
+        _take_back(conn, email, locked_until)
         raise
     if not right:
         if locked_until is None:
@@ -540,7 +549,13 @@ def sign_in(
         # Known email or not, the same call: the mail's reads run on its own thread, not here.
         notify.account_locked(conn, email, wait_text(locked_until - now), address, now)
         raise _locked(locked_until - now)
-    session = _succeed(conn, email, row["password_hash"], locked_until, body.device_id, now, client)
+    try:
+        session = _succeed(conn, email, row["password_hash"], locked_until, body.device_id, now, client)
+    except Unauthorized, Locked:
+        raise
+    except BaseException:
+        _take_back(conn, email, locked_until)
+        raise
     if session is None:
         raise Deactivated("this account has been deactivated")
     return session
