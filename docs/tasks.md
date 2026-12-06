@@ -28,18 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## CSV renames can duplicate unit numbers
-
-The import planner checks unit numbers for new rows but applies a change to an existing unit's number after checking
-only that it is nonempty. A spreadsheet can rename unit A to B when B is already in the same generic, while the normal
-editor refuses that change.
-
-**Considered:** validate the complete planned set of final numbers per generic, so a valid exchange of two numbers can
-still be applied in one import.
-
-Code: [Existing-unit diff, new-unit validation](../src/gear_tracker/inventory_csv.py),
-[normal editor guard](../client/src/lib/actions.ts).
-
 ## Native printing hides errors
 
 The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion

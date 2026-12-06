@@ -734,3 +734,100 @@ def test_a_shelf_on_gear_kept_by_a_person_is_a_row_error(db):
     text = make_csv(["id", "shelf"], [["trailer", "bin 3"]])
     [error] = inventory_csv.plan(derived.snapshot(db), text).errors
     assert "shelf" in error["message"]
+
+
+def test_renaming_a_unit_to_a_number_already_in_its_generic_is_refused(db):
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["tarp-1", "2"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 2, "message": "two units numbered '2' for 'Tarp, 10x12'"}]
+    with pytest.raises(BadRequest):
+        inventory_csv.apply(db, text, ACTOR)
+
+
+def test_two_units_can_swap_numbers_in_one_import(db):
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["tarp-1", "2"], ["tarp-2", "1"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == []
+    assert len(plan.changes) == 2
+
+
+def test_a_row_for_a_merged_away_unit_is_refused(db):
+    events.append_server(db, ACTOR, "item", "tarp-3", "created", {"parent_id": "tarp", "number": "3"})
+    events.append_server(db, ACTOR, "item", "tarp-3", "created", {"merged_into": "tarp-1"})
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["tarp-3", "9"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 2, "message": "item 'tarp-3' was merged into another"}]
+
+
+def test_an_id_in_two_rows_is_refused(db):
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["tarp-1", "5"], ["tarp-1", "6"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 3, "message": "item 'tarp-1' appears in more than one row"}]
+
+
+def test_two_generics_with_one_name_are_both_checked(db):
+    events.append_server(db, ACTOR, "item", "tarp-b", "created", {"name": "Tarp, 10x12", "generic": True})
+    events.append_server(db, ACTOR, "item", "tarp-b-1", "created", {"parent_id": "tarp-b", "number": "1"})
+    events.append_server(db, ACTOR, "item", "tarp-b-2", "created", {"parent_id": "tarp-b", "number": "2"})
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["tarp-1", "7"], ["tarp-b-1", "2"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 3, "message": "two units numbered '2' for 'Tarp, 10x12' (tarp-b)"}]
+
+
+def test_units_of_a_merged_away_generic_still_count_for_duplicates(db):
+    events.append_server(db, ACTOR, "item", "g2", "created", {"name": "Poles", "generic": True})
+    events.append_server(db, ACTOR, "item", "g2-1", "created", {"parent_id": "g2", "number": "1"})
+    events.append_server(db, ACTOR, "item", "g2-2", "created", {"parent_id": "g2", "number": "2"})
+    events.append_server(db, ACTOR, "item", "g2", "created", {"merged_into": "tarp"})
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["g2-1", "2"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 2, "message": "two units numbered '2' for 'Poles'"}]
+
+
+def test_a_unit_add_naming_a_generic_name_two_generics_share_is_refused(db):
+    events.append_server(db, ACTOR, "item", "tarp-b", "created", {"name": "Tarp, 10x12", "generic": True})
+    state = seeded(db)
+    text = make_csv(["kind", "generic", "number"], [["unit", "Tarp, 10x12", "9"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 2, "message": "two generics named 'Tarp, 10x12'; rename one first"}]
+
+
+def test_a_broken_swap_partner_gives_no_false_duplicate(db):
+    state = seeded(db)
+    text = make_csv(["id", "number", "purchase_date"], [["tarp-1", "2", ""], ["tarp-2", "1", "nope"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert [e["row"] for e in plan.errors] == [3]
+
+
+def test_the_duplicate_message_names_the_generic_id_when_the_name_is_shared(db):
+    events.append_server(db, ACTOR, "item", "tarp-b", "created", {"name": "Tarp, 10x12", "generic": True})
+    events.append_server(db, ACTOR, "item", "tarp-b-1", "created", {"parent_id": "tarp-b", "number": "1"})
+    events.append_server(db, ACTOR, "item", "tarp-b-2", "created", {"parent_id": "tarp-b", "number": "2"})
+    state = seeded(db)
+    text = make_csv(["id", "number"], [["tarp-b-1", "2"]])
+
+    plan = inventory_csv.plan(state, text)
+
+    assert plan.errors == [{"row": 2, "message": "two units numbered '2' for 'Tarp, 10x12' (tarp-b)"}]

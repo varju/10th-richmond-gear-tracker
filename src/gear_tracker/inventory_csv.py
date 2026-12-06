@@ -11,6 +11,7 @@ import csv
 import io
 import re
 import sqlite3
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -226,6 +227,11 @@ def plan(state: State, text: str) -> Plan:
         for it in views.items(state)
         if it.get("generic") and not views.is_pool(it) and not it.get("merged_into")
     }
+    live_generic_names = [
+        it["name"]
+        for it in views.items(state)
+        if it.get("generic") and not views.is_pool(it) and not it.get("merged_into")
+    ]
     existing_pools = {it["name"] for it in views.items(state) if views.is_pool(it) and not it.get("merged_into")}
 
     # A unit-add row may name a generic that is itself an add elsewhere in the file.
@@ -245,13 +251,16 @@ def plan(state: State, text: str) -> Plan:
                 file_generics.setdefault(name, []).append(row_num)
     pools = existing_pools | file_pools
 
-    used_numbers: dict[str, set[str]] = {
-        name: {_number(u) for u in views.units_of(state, gid)} for name, gid in existing_generics.items()
-    }
-
+    seen_ids: set[str] = set()
+    id_rows: dict[str, int] = {}
     for row_num, vals in data_rows:
         item_id = _cell(vals, idx, "id")
         if item_id:
+            if item_id in seen_ids:
+                p.errors.append({"row": row_num, "message": f"item {item_id!r} appears in more than one row"})
+                continue
+            seen_ids.add(item_id)
+            id_rows[item_id] = row_num
             _plan_change(state, p, row_num, item_id, vals, idx, existing_locations, existing_categories)
         else:
             _plan_add(
@@ -264,9 +273,45 @@ def plan(state: State, text: str) -> Plan:
                 existing_generics,
                 file_generics,
                 pools,
-                used_numbers,
+                {n for n, c in Counter(live_generic_names).items() if c > 1},
             )
+    _check_unit_numbers(state, p, existing_generics, id_rows)
+    p.errors.sort(key=lambda e: e["row"])
     return p
+
+
+def _check_unit_numbers(state: State, p: Plan, existing_generics: dict[str, str], id_rows: dict[str, int]) -> None:
+    """Refuse a duplicate number within a generic, judged on the numbers as they will stand
+    after the import, so two units may swap numbers. Units on a row that already failed are left out."""
+    bad_rows = {e["row"] for e in p.errors}
+    generics = [it for it in views.items(state) if it.get("generic")]
+    names = {it["id"]: it["name"] for it in generics}
+    live_names = [it["name"] for it in generics if not it.get("merged_into")]
+    final: dict[str, dict[str, tuple[str, int | None]]] = {}
+    for u in views.items(state):
+        if u.get("parent_id") and not u.get("merged_into") and id_rows.get(u["id"]) not in bad_rows:
+            final.setdefault(u["parent_id"], {})[u["id"]] = (_number(u), None)
+    claims: list[tuple[int, str, str, str]] = []
+    for c in p.changes:
+        for ch in c["changes"]:
+            if ch["field"] == "number" and c["row"] not in bad_rows:
+                unit = views.item(state, c["item_id"]) or {}
+                claims.append((c["row"], unit.get("parent_id", ""), c["item_id"], ch["new_raw"]))
+    for a in p.adds:
+        if a["kind"] == "unit" and a["row"] not in bad_rows:
+            name = a["payload"]["generic"]
+            claims.append((a["row"], existing_generics.get(name, name), f"row {a['row']}", a["payload"]["number"]))
+    for row, generic, key, number in sorted(claims):
+        final.setdefault(generic, {})[key] = (number, row)
+    for generic, units in final.items():
+        label = repr(names.get(generic, generic))
+        if live_names.count(names.get(generic)) > 1:
+            label += f" ({generic})"
+        seen: set[str] = set()
+        for number, row in sorted(units.values(), key=lambda v: (v[1] is not None, v[1] or 0)):
+            if number in seen and row is not None:
+                p.errors.append({"row": row, "message": f"two units numbered {number!r} for {label}"})
+            seen.add(number)
 
 
 def _pad(row: list[str], width: int) -> list[str]:
@@ -309,6 +354,9 @@ def _plan_change(
     it = (state.get("item") or {}).get(item_id)
     if it is None or it.get("deleted"):
         p.errors.append({"row": row_num, "message": f"no such item {item_id!r}"})
+        return
+    if it.get("merged_into"):
+        p.errors.append({"row": row_num, "message": f"item {item_id!r} was merged into another"})
         return
     is_unit = bool(it.get("parent_id"))
     kind = "unit" if is_unit else ("pool" if it.get("pool") else ("generic" if it.get("generic") else "single"))
@@ -498,7 +546,7 @@ def _plan_add(
     existing_generics: dict[str, str],
     file_generics: dict[str, list[int]],
     pools: set[str],
-    used_numbers: dict[str, set[str]],
+    ambiguous_generics: set[str],
 ) -> None:
     kind = (_cell(vals, idx, "kind") or "").lower()
     if not kind:
@@ -557,6 +605,9 @@ def _plan_add(
     if generic_name in pools:
         p.errors.append({"row": row_num, "message": "a pool has no units"})
         return
+    if generic_name in ambiguous_generics:
+        p.errors.append({"row": row_num, "message": f"two generics named {generic_name!r}; rename one first"})
+        return
     candidates = (1 if generic_name in existing_generics else 0) + len(file_generics.get(generic_name, []))
     if candidates == 0:
         p.errors.append({"row": row_num, "message": f"no such generic {generic_name!r}"})
@@ -569,12 +620,6 @@ def _plan_add(
     if not number:
         p.errors.append({"row": row_num, "message": "number is required"})
         return
-    seen = used_numbers.setdefault(generic_name, set())
-    if number in seen:
-        p.errors.append({"row": row_num, "message": f"two units numbered {number!r} for {generic_name!r}"})
-        return
-    seen.add(number)
-
     payload = {"generic": generic_name, "number": number}
     if not _add_optional(p, row_num, vals, idx, payload, existing_locations, existing_categories, unit=True):
         return
