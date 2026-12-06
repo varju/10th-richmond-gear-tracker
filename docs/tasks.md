@@ -491,3 +491,12 @@ In `pyproject.toml`, the comment "Pinned to the major: FastMCP became MCPServerâ
 - A floating start with `UNTIL=...Z` is rejected, and only the first occurrence is kept.
 
 **Fix:** pass `dtstart=` to `rrulestr` instead of putting it in the text.
+
+## Upgrade @testing-library/jest-dom to 8
+
+Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
+
+## Upgrade Capacitor to 9
+
+Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`, `core`
+and `ios`. Changes the iPhone app, so it needs an App Store release.
