@@ -27,6 +27,7 @@ What the app does differently.
   needs more than we have, and names only the events on that day.
 - Stock check follows a sticker on a merged item to the item it was merged into.
 - Two stock-check sightings scanned close together are both kept.
+- A photo the server fails to send no longer hides the others on an item or ticket; the count says "could not load".
 
 ## Chores
 

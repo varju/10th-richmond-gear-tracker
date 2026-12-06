@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## One failed photo hides the rest
-
-The photo fetch stops at the first failure other than a 404, before showing any it already has. Those stay hidden, and
-the count reads "loading" for good after a server error.
-
-**Considered:** show what was fetched on every way out of the loop.
-
-Code: [Photos](../client/src/ui/Photos.tsx).
-
 ## A sighting that fails to save says nothing
 
 Stock check discards the promise from recording a sighting. If the write fails, the phone confirms the read and shows no

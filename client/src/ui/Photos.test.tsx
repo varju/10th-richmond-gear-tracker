@@ -75,6 +75,67 @@ test("with a connection the photos are fetched and shown; one can be removed", a
   expect(screen.getAllByRole("button", { name: "View photo" })).toHaveLength(1);
 });
 
+test("one photo the server fails on does not hide the others", async () => {
+  await serverHas("01000000000000000000000EEE", "01000000000000000000000FFF", "01000000000000000000000GGG");
+  const flaky = createApi({
+    fetch: async (input) =>
+      String(input).includes("FFF")
+        ? new Response("{}", { status: 500 })
+        : new Response(new Blob([String(input)], { type: "image/jpeg" }), { status: 200 }),
+    token: () => "t",
+  });
+  renderInShell(<Photos store={store} on={on()} />, Date.now, flaky);
+  expect(await screen.findAllByRole("button", { name: "View photo" })).toHaveLength(2);
+  expect(screen.getByText("1 photo · could not load")).toBeInTheDocument();
+  expect(screen.queryByText(/loading/)).not.toBeInTheDocument();
+});
+
+test("a photo the server no longer has reads could not load, not loading", async () => {
+  await serverHas("01000000000000000000000HHH", "01000000000000000000000JJJ");
+  const gone = createApi({
+    fetch: async (input) =>
+      String(input).includes("HHH")
+        ? new Response("{}", { status: 404 })
+        : new Response(new Blob([String(input)], { type: "image/jpeg" }), { status: 200 }),
+    token: () => "t",
+  });
+  renderInShell(<Photos store={store} on={on()} />, Date.now, gone);
+  expect(await screen.findByText("1 photo · could not load")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "View photo" })).toHaveLength(1);
+});
+
+test("a refused session shows the reason and stops fetching", async () => {
+  await serverHas("01000000000000000000000KKK", "01000000000000000000000LLL");
+  const calls: string[] = [];
+  const denied = createApi({
+    fetch: async (input) => {
+      calls.push(String(input));
+      return new Response(JSON.stringify({ error: "deactivated", message: "Account deactivated" }), {
+        status: 401,
+        headers: { "content-type": "application/json" },
+      });
+    },
+    token: () => "t",
+  });
+  renderInShell(<Photos store={store} on={on()} />, Date.now, denied);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Account deactivated");
+  expect(calls).toHaveLength(1);
+});
+
+test("going offline part way keeps the photos already fetched", async () => {
+  await serverHas("01000000000000000000000MMM", "01000000000000000000000NNN");
+  const dropping = createApi({
+    fetch: async (input) => {
+      if (String(input).includes("NNN")) throw new TypeError("Failed to fetch");
+      return new Response(new Blob([String(input)], { type: "image/jpeg" }), { status: 200 });
+    },
+    token: () => "t",
+  });
+  renderInShell(<Photos store={store} on={on()} />, Date.now, dropping);
+  expect(await screen.findByText("1 photo · need a connection to view")).toBeInTheDocument();
+  expect(screen.getAllByRole("button", { name: "View photo" })).toHaveLength(1);
+});
+
 test("offline, the count is all there is", async () => {
   // Ids this session has not fetched: the strip caches what it has seen.
   await serverHas("01000000000000000000000CCC", "01000000000000000000000DDD");

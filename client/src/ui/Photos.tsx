@@ -48,6 +48,7 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
   const photos = photosOf(store.state, on);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [offline, setOffline] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [waiting, setWaiting] = useState<QueuedPhoto[]>([]);
   const [open, setOpen] = useState<Photo | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +73,10 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
     const api = shell.api;
     if (!api) return;
     let cancelled = false;
-    (async () => {
+    setFailed(false);
+    void (async () => {
+      let broken = false;
+      let message: string | null = null;
       for (const id of ids.split(",").filter(Boolean)) {
         if (seen.has(id)) continue;
         try {
@@ -80,18 +84,25 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
           seen.set(id, URL.createObjectURL(blob));
         } catch (e) {
           if (e instanceof Offline) {
-            if (!cancelled) setOffline(true);
+            if (!cancelled) {
+              setOffline(true);
+              setUrls(Object.fromEntries(seen));
+            }
             return;
           }
+          broken = true;
           if (e instanceof ApiError && e.status === 404) continue;
-          throw e;
+          message ??= e instanceof Error ? e.message : "Could not load photos";
+          if (e instanceof ApiError && (e.status === 401 || e.status === 403)) break;
         }
       }
       if (!cancelled) {
         setOffline(false);
+        setFailed(broken);
+        if (message) setError(message);
         setUrls(Object.fromEntries(seen));
       }
-    })().catch((e: unknown) => !cancelled && setError(e instanceof Error ? e.message : "Could not load photos"));
+    })();
     return () => {
       cancelled = true;
     };
@@ -204,7 +215,7 @@ export function Photos({ store, on }: { store: Store; on: EntityRef }) {
       {unseen > 0 && (
         <p className="muted small">
           {plural(unseen, "photo")}
-          {offline || !shell.api ? " · need a connection to view" : " · loading"}
+          {offline || !shell.api ? " · need a connection to view" : failed ? " · could not load" : " · loading"}
         </p>
       )}
       {waiting.length > 0 && <p className="muted small">{plural(waiting.length, "photo")} waiting to upload</p>}
