@@ -18,7 +18,7 @@ import shutil
 import sqlite3
 import sys
 import time
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 
 KEEP_DAYS = 30
@@ -36,8 +36,24 @@ read as local times that are hours out.
 """
 
 
+DESTINATION_ERRORS = {sqlite3.SQLITE_FULL, sqlite3.SQLITE_READONLY, sqlite3.SQLITE_CANTOPEN}
+SOURCE_IO_ERRORS = {sqlite3.SQLITE_IOERR_READ, sqlite3.SQLITE_IOERR_SHORT_READ}
+
+
+def _writing_failed(exc: sqlite3.Error) -> bool:
+    """True when SQLite could not write the snapshot, rather than read a bad source.
+
+    The source is opened read-only, so only a read error can be its fault.
+    """
+    code = getattr(exc, "sqlite_errorcode", None)
+    if code is None:
+        return False
+    base = code & 0xFF
+    return base in DESTINATION_ERRORS or (base == sqlite3.SQLITE_IOERR and code not in SOURCE_IO_ERRORS)
+
+
 class Corrupt(RuntimeError):
-    """SQLite would not copy the database, or would not vouch for the copy.
+    """SQLite would not copy the database, would not vouch for the copy, or the destination can't be written.
 
     Heard nightly rather than at a restore, which is the whole point of
     checking (NFR-DATA-07).
@@ -48,7 +64,10 @@ def backup(db: str | Path, into: str | Path, keep_days: int = KEEP_DAYS, now: fl
     """Snapshot `db` into `into`, gzipped and stamped. Returns the file written."""
     now = time.time() if now is None else now
     into = Path(into)
-    into.mkdir(parents=True, exist_ok=True)
+    try:
+        into.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise Corrupt(f"{into}: {exc.strerror or exc}") from exc
     stamp = time.strftime(STAMP, time.localtime(now))
     target = into / f"{PREFIX}{stamp}{SUFFIX}"
     plain = into / f"{PREFIX}{stamp}.db.part"
@@ -69,23 +88,35 @@ def backup(db: str | Path, into: str | Path, keep_days: int = KEEP_DAYS, now: fl
                     # Both steps speak the same way when a page is wrong: they raise.
                     # A logically broken database, whose pages copy cleanly, is what
                     # the check is here for.
-                    source.backup(snapshot)
-                    result = snapshot.execute("PRAGMA integrity_check").fetchone()[0]
+                    try:
+                        source.backup(snapshot)
+                        result = snapshot.execute("PRAGMA integrity_check").fetchone()[0]
+                    except sqlite3.OperationalError as exc:
+                        if _writing_failed(exc):
+                            raise Corrupt(f"{plain}: {exc}") from exc
+                        raise
         except sqlite3.DatabaseError as exc:
             raise Corrupt(f"{db}: {exc}") from exc
         if result != "ok":
             raise Corrupt(f"{db}: {result}")
 
-        with plain.open("rb") as raw, gzip.open(zipped, "wb") as out:
-            shutil.copyfileobj(raw, out)
-        # The rename is the last step, so nothing half-written ever carries a
-        # name a restore would reach for.
-        zipped.replace(target)
+        try:
+            with plain.open("rb") as raw, gzip.open(zipped, "wb") as out:
+                shutil.copyfileobj(raw, out)
+            # The rename is the last step, so nothing half-written ever carries a
+            # name a restore would reach for.
+            zipped.replace(target)
+        except OSError as exc:
+            raise Corrupt(f"{into}: {exc.strerror or exc}") from exc
     finally:
-        plain.unlink(missing_ok=True)
-        zipped.unlink(missing_ok=True)
+        for part in (plain, zipped):
+            with suppress(OSError):
+                part.unlink(missing_ok=True)
 
-    prune(into, keep_days, now)
+    try:
+        prune(into, keep_days, now)
+    except OSError as exc:
+        raise Corrupt(f"{into}: {exc.strerror or exc}") from exc
     return target
 
 

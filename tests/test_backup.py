@@ -178,3 +178,14 @@ def test_an_unwritable_destination_is_not_blamed_on_the_database(db_path, tmp_pa
 
     assert backup.main(["--db", str(db_path), "--into", str(into)]) == 1
     assert capsys.readouterr().err.startswith(f"error: {into}")
+
+
+def test_a_destination_that_cannot_be_created_is_named_not_the_database(db_path, tmp_path, capsys):
+    locked = tmp_path / "locked"
+    locked.mkdir(mode=0o500)
+    into = locked / "backups"
+
+    assert backup.main(["--db", str(db_path), "--into", str(into)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith(f"error: {into}")
+    assert str(db_path) not in err

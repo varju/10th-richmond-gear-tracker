@@ -40,14 +40,6 @@ still be applied in one import.
 Code: [Existing-unit diff, new-unit validation](../src/gear_tracker/inventory_csv.py),
 [normal editor guard](../client/src/lib/actions.ts).
 
-## A failed backup write blames the live database
-
-An error writing the snapshot, such as a full backup disk, is reported against the database path.
-
-**Considered:** tell destination errors apart and name the destination.
-
-Code: [`backup`](../src/gear_tracker/backup.py).
-
 ## Native printing hides errors
 
 The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion
