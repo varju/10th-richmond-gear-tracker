@@ -100,13 +100,12 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 Chore. The data is copied off-site only every two weeks, so losing the host loses up to two weeks of check-outs.
 
-**Considered:** from the maintainer's laptop, copy a consistent snapshot of the database and the photo store to a
-mounted cloud drive.
+**Decided:** the host, not a laptop, copies a consistent snapshot of the database and the photo store to the group's
+shared cloud drive every night, and mails the maintainer if a run fails. Keep 30 daily copies and one per month. The
+copy tool and its sign-in already run on the host.
 
-**Decided:** daily, by the laptop's scheduler, running on wake if it was asleep. Keep 30 daily copies and one per month.
-
-Open questions: what happens while the laptop is off for days, and a tested restore. Host specifics stay out of this
-repository (see [deploy.md](deploy.md)).
+Open questions: how a failure reaches the maintainer, and a tested restore. Host specifics stay out of this repository
+(see [deploy.md](deploy.md)).
 
 ## Could
 
