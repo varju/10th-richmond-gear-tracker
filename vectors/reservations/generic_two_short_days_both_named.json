@@ -1,5 +1,5 @@
 {
-  "name": "every camp out on a day that is short is named, with the worst day's count (FR-RES-15)",
+  "name": "every camp out on a day that is short is named, each with its own worst short day's count (FR-RES-15)",
   "state": {
     "item": {
       "stoves": {
@@ -62,7 +62,7 @@
     {
       "id": "r-a",
       "event": "Beaver day",
-      "detail": "4 \u00d7 Camp stove, we have 2"
+      "detail": "3 \u00d7 Camp stove, we have 2"
     },
     {
       "id": "r-b",

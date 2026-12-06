@@ -121,7 +121,7 @@ function genericIdsOf(state: State, draft: ReservationInput): Set<string> {
  * Other reservations this one cannot share the dates with (FR-RES-05). An item
  * named in both is a clash. A generic is a clash when everything reserved of it
  * on any one day, by count or by name, is more than we have unretired units
- * (FR-RES-15). Only reservations out on a short day are named, with the worst day's count. One
+ * (FR-RES-15). Only reservations out on a short day are named, each with its own worst short day's count. One
  * entry per other reservation.
  */
 export function conflicts(state: State, draft: ReservationInput, excludeId?: string): Conflict[] {
@@ -147,19 +147,21 @@ export function conflicts(state: State, draft: ReservationInput, excludeId?: str
       r.generics.filter((g) => g.item_id === genericId).reduce((n, g) => n + g.quantity, 0);
     const byName = (r: ReservationInput) =>
       namedItems(state, r).filter((id) => state.item?.[id]?.parent_id === genericId);
-    let peak = 0;
-    const short = new Set<string>();
+    const worst = new Map<string, number>();
     for (const day of days) {
       const onDay = others.filter((r) => r.starts <= day && day <= r.ends);
       const group: ReservationInput[] = [draft, ...onDay];
       const total = new Set(group.flatMap(byName)).size + group.reduce((n, r) => n + byCount(r), 0);
       if (total > owned) {
-        peak = Math.max(peak, total);
-        for (const r of onDay) if (byCount(r) > 0 || byName(r).length > 0) short.add(r.id);
+        for (const r of onDay)
+          if (byCount(r) > 0 || byName(r).length > 0) worst.set(r.id, Math.max(worst.get(r.id) ?? 0, total));
       }
     }
     const name = nameOf(state, genericId);
-    for (const other of others) if (short.has(other.id)) add(other, `${peak} × ${name}, we have ${owned}`);
+    for (const other of others) {
+      const n = worst.get(other.id);
+      if (n !== undefined) add(other, `${n} × ${name}, we have ${owned}`);
+    }
   }
 
   return [...found.entries()].map(([id, details]) => {

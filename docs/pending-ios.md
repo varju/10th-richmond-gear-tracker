@@ -38,6 +38,7 @@ What the app does differently.
   against them.
 - **Unsent records** opens the item a record is about, offline too.
 - On the scanner, a move's confirmation stays up for 8 seconds; tap it to open the item, offline too.
+- An event named in a clash shows the count for its own busiest short day, not the busiest day of all.
 
 ## Chores
 

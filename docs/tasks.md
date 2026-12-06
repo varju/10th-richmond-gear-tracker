@@ -83,15 +83,6 @@ the same search.
 Code: [`Home`](../client/src/ui/Home.tsx), [`Inventory`](../client/src/ui/Inventory.tsx),
 [`Filters`](../client/src/ui/Filters.tsx).
 
-### A clash names the peak count, not each booking's own
-
-Bug. A booking named in a clash shows the busiest short day's total, even when its own days are short by less. The
-leader is told the wrong amount to give up.
-
-**Considered:** keep each booking's worst daily total and show that.
-
-Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
-
 ### Find late sticker changes stored before the fix
 
 Chore. Binds and releases accepted before the late-bind check may sit in the log out of order. Replay can then show a
