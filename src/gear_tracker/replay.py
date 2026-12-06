@@ -58,9 +58,8 @@ State = dict[str, dict[str, dict[str, Any]]]
 #                                             max(0, pool_out[holder] - count), removed at 0;
 #                                             pool_in += min(count, before) (FR-OUT-23). A return says nothing
 #                                             of which event, so it comes off the holder's oldest lots.
-#                                             A return of more than the holder has out takes the excess off
-#                                             pool_missing, up to what is missing, and pool_in gains that too
-#                                             (FR-INV-50). Any more was returned already and is dropped (FR-INV-83).
+#                                             Any more than the holder has out is dropped, and pool_missing
+#                                             is untouched (FR-INV-83).
 #   event_corrected {movement_id, event?,    a lot from that check-out moves to the new event, and its
 #                    reservation_id?}         count moves between pool_reservations entries.
 #   cleaner_corrected {movement_id, cleaner}  every lot, and the item's movement, that still has a cleaner and
@@ -449,12 +448,9 @@ def apply(entity: dict[str, Any], event: Event) -> None:
                 # them (FR-OUT-23). The holder defaults to whoever is returning it.
                 holder_id = p.get("holder_id") or event.actor_id
                 before = _release(entity, holder_id, p["count"], p.get("cleaner"))
-                # Returning more than the holder has out can only be a count marked missing elsewhere (FR-INV-50),
-                # or one another device returned already, which is dropped so owned holds (FR-INV-83).
-                cleared = min(max(0, p["count"] - before), entity.get("pool_missing", 0))
-                if cleared:
-                    entity["pool_missing"] -= cleared
-                entity["pool_in"] = entity.get("pool_in", 0) + min(p["count"], before) + cleared
+                # More than the holder has out was returned already by another device, or marked missing; the excess is
+                # dropped so owned holds (FR-INV-83). Only a found or written-off count changes pool_missing.
+                entity["pool_in"] = entity.get("pool_in", 0) + min(p["count"], before)
                 movement = _movement(event)
                 movement["holder_id"] = holder_id
                 entity["movement"] = movement

@@ -52,9 +52,8 @@ export type State = Record<string, Record<string, Fields>>;
 //                                             max(0, pool_out[holder] - count), removed at 0;
 //                                             pool_in += min(count, before) (FR-OUT-23). A return says nothing
 //                                             of which event, so it comes off the holder's oldest lots.
-//                                             A return of more than the holder has out takes the excess off
-//                                             pool_missing, up to what is missing, and pool_in gains that too
-//                                             (FR-INV-50). Any more was returned already and is dropped (FR-INV-83).
+//                                             Any more than the holder has out is dropped, and pool_missing
+//                                             is untouched (FR-INV-83).
 //   event_corrected {movement_id, event?,    a lot from that check-out moves to the new event, and its
 //                    reservation_id?}         count moves between pool_reservations entries.
 //   cleaner_corrected {movement_id, cleaner}  every lot, and the item's movement, that still has a cleaner and
@@ -545,11 +544,9 @@ export function apply(entity: Fields, event: ReplayEvent): void {
         const holderId = (p.holder_id as string | undefined) ?? event.actor_id;
         const count = p.count as number;
         const before = release(entity, holderId, count, p.cleaner as string | undefined);
-        // Returning more than the holder has out can only be a count marked missing elsewhere (FR-INV-50),
-        // or one another device returned already, which is dropped so owned holds (FR-INV-83).
-        const cleared = Math.min(Math.max(0, count - before), (entity.pool_missing as number | undefined) ?? 0);
-        if (cleared) entity.pool_missing = (entity.pool_missing as number) - cleared;
-        entity.pool_in = ((entity.pool_in as number | undefined) ?? 0) + Math.min(count, before) + cleared;
+        // More than the holder has out was returned already by another device, or marked missing; the excess is
+        // dropped so owned holds (FR-INV-83). Only a found or written-off count changes pool_missing.
+        entity.pool_in = ((entity.pool_in as number | undefined) ?? 0) + Math.min(count, before);
         const m = movement(event);
         m.holder_id = holderId;
         entity.movement = m;

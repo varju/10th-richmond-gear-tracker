@@ -114,7 +114,7 @@ export interface Recording {
 const SNAPSHOT_KEY = "snapshot";
 
 /** Raise it when replay derives a field differently from old events: a stored snapshot keeps the old answer. */
-export const SNAPSHOT_VERSION = 2;
+export const SNAPSHOT_VERSION = 3;
 
 /** The server's wording for a reused device_seq (events.py, `append`). Pulls out the last one it saw. */
 const SEQ_COLLISION = /^device_seq \d+ is not above the last seen, (\d+)$/;

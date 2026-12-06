@@ -279,7 +279,7 @@ export async function checkOutPool(store: Store, itemId: string, options: PoolCh
 /**
  * Return some of a pool (FR-OUT-23): what is left over stays against the holder's name. Anyone
  * can return another's, named by `holder_id`; it defaults to whoever is signed in. Returning more
- * than that holder has out is refused; replay would clear it from missing, then drop the rest (FR-INV-50, FR-INV-83).
+ * than that holder has out is refused; replay would drop the excess (FR-INV-83).
  */
 export async function checkInPool(store: Store, itemId: string, options: PoolCheckInOptions) {
   const it = poolItem(store, itemId);

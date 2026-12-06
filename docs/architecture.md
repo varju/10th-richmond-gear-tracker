@@ -571,15 +571,17 @@ adds it to `pool_missing` instead of `pool_in`. Clamping keeps two devices marki
 missing together. `pool_written_off {count, reason?}` (FR-INV-49) drops up to that many from `pool_missing` for good, so
 owned falls. The field is absent until the first mark, so existing vectors do not change, and an older build skips
 `pool_missing`, `pool_found` and `pool_written_off`. Until it updates, it shows a missing count as still out to the
-holder, and its return of that count clears the missing count: a return of more than the holder has out takes the excess
-off `pool_missing` (FR-INV-50).
+holder.
 
-A return credits `pool_in` with what the holder had out plus what it clears from `pool_missing`; any more was returned
-already by another device and is dropped. Check-outs merged from two devices can take more than are in: `pool_in` goes
-below zero instead of stopping there, so owned holds (FR-INV-83). An older build still floors `pool_in` and credits a
-whole return, so after such a race it shows owned too high until a recount or its next update. A return that sorts
-before its own check-out, from a clock set wrong, finds nothing out and credits nothing; owned stays right, but the
-holder's count needs correcting.
+A return credits `pool_in` with what the holder had out; any more was returned already by another device, or marked
+missing, and is dropped. Only a found or written-off count changes `pool_missing`, so a repeated return cannot clear a
+count marked missing from someone else. When a holder returns a stack on one phone while another marks part of it
+missing, the count stays missing until someone taps Found. Builds released before this change still clear it, so after
+such a race they show that count as in until they update. Check-outs merged from two devices can take more than are in:
+`pool_in` goes below zero instead of stopping there, so owned holds (FR-INV-83). An older build still floors `pool_in`
+and credits a whole return, so after such a race it shows owned too high until a recount or its next update. A return
+that sorts before its own check-out, from a clock set wrong, finds nothing out and credits nothing; owned stays right,
+but the holder's count needs correcting.
 
 The session event (FR-OUT-05) is a device setting in `meta`, for plain scanning. A check-out made with no session
 running, or before its event is answered, moves at once with no event and no reservation. Its movement id joins

@@ -1,5 +1,5 @@
 {
-  "name": "a return of more than the holder has out clears the excess from missing, and pool_in gains it all (FR-INV-50)",
+  "name": "a return of more than the holder has out leaves the missing count alone and drops the excess (FR-INV-83)",
   "events": [
     {
       "id": "01000000000000000000000001",
@@ -70,7 +70,7 @@
         "modified_at": 1000,
         "status": "in",
         "holder_id": null,
-        "pool_in": 12,
+        "pool_in": 11,
         "pool_out": {},
         "pool_reservations": {},
         "pool_lots": {},
@@ -85,7 +85,7 @@
           "at": 4000,
           "count": 3
         },
-        "pool_missing": 0
+        "pool_missing": 1
       }
     }
   }

@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A repeated return can clear another holder's missing count
-
-A return of more than the holder has out takes the excess off `pool_missing` (FR-INV-50). A second device returning the
-same gear again looks the same, so it can clear a count someone else marked missing.
-
-**Considered:** none yet.
-
-Code: [Python return](../src/gear_tracker/replay.py), [TypeScript return](../client/src/lib/replay.ts).
-
 ## A resend is accepted without checking who sent it
 
 Push accepts an event whose id is already stored without comparing the stored event's actor and device with the sender.
@@ -487,3 +478,12 @@ clock.
 **Considered:** pass `now` through.
 
 Code: [Server push](../src/gear_tracker/sync.py).
+
+## Return a counted stack without picking whose it was
+
+Camp use passes gear around, and one person returns it for everyone. The return form makes them pick each holder and
+starts on themselves, so gear gets filed under the wrong person.
+
+**Considered:** none yet.
+
+Code: [Return form](../client/src/ui/ItemPage.tsx), [Pool return](../client/src/lib/movement.ts).

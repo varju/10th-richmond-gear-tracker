@@ -16,6 +16,8 @@ What the app does differently.
   drop below zero instead.
 - A phone no longer shows an older change that another phone uploaded late; it fetches a fresh copy and keeps its
   history, waiting check-outs and unsent records.
+- A stack's missing count no longer drops when two phones return the same gear; only **Found** or **Write off** changes
+  it; the phone fetches a fresh copy on update.
 
 ## Chores
 
