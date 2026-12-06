@@ -44,3 +44,37 @@ test("makeSingle on a generic with no units keeps its capacity", async () => {
   const id = await act.makeSingle(store, g);
   expect(inv.item(store.state, id)?.capacity).toEqual({ value: 20, unit: "lb" });
 });
+
+test("editedFields keeps only what the person changed, comparing lists, weights and blanks by value", () => {
+  const original: act.ItemInput = {
+    name: "Tent 1",
+    description: "",
+    home_location_id: null,
+    home_user_id: null,
+    sub_location: "Shelf 1",
+    purchase_date: "",
+    category_ids: ["a", "b"],
+    empty_weight: { value: 18, unit: "lb" },
+    capacity: null,
+  };
+  expect(act.editedFields(original, { ...original })).toEqual({});
+  expect(
+    act.editedFields(original, {
+      ...original,
+      category_ids: ["b", "a"],
+      empty_weight: { value: 18, unit: "lb" },
+      description: null as unknown as string,
+      name: "Tent 1 ",
+    }),
+  ).toEqual({});
+  expect(
+    act.editedFields(original, {
+      ...original,
+      description: "Poles in the bag",
+      empty_weight: { value: 18, unit: "kg" },
+    }),
+  ).toEqual({ description: "Poles in the bag", empty_weight: { value: 18, unit: "kg" } });
+  expect(act.editedFields(original, { ...original, category_ids: ["a"], capacity: { value: 20, unit: "lb" } })).toEqual(
+    { category_ids: ["a"], capacity: { value: 20, unit: "lb" } },
+  );
+});

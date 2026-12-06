@@ -18,20 +18,6 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Must
 
-### Item edits send and report untouched fields
-
-Bug. The **Edit item** form keeps the draft from when editing began and submits every field. `updateItem` compares that
-draft with current synced state, so if another device changes the shelf while this person edits only the description,
-the older shelf value is sent as a new edit.
-
-Leaving the form with no changes can also ask about unsaved changes once the screen has updated. It compares
-`category_ids` and the weight fields by reference, and `categoriesOf` returns a new array each time.
-
-**Considered:** compare the draft by value against its original form values, and submit only the fields the person
-changed.
-
-Code: [`EditItem`](../client/src/ui/ItemPage.tsx), [event generation](../client/src/lib/actions.ts).
-
 ### Past events offer gear from newer events
 
 Bug. A past event's page offers **It's with us** and **Link other gear that is out** for gear that is out under a newer

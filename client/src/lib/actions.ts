@@ -77,6 +77,24 @@ function sameWeight(a: unknown, b: unknown): boolean {
   return a.value === b.value && a.unit === b.unit;
 }
 
+/** The same once updateItem records it: lists as sets, weights by value, strings trimmed, blank as null. */
+function sameInput(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v) => b.includes(v));
+  if (isWeight(a) || isWeight(b)) return sameWeight(a, b);
+  const blank = (v: unknown) => (typeof v === "string" ? v.trim() || null : v ?? null);
+  return blank(a) === blank(b);
+}
+
+/** What the person changed on the item form since it opened. */
+export function editedFields(original: ItemInput, values: ItemInput): Partial<ItemInput> {
+  return Object.fromEntries(
+    (Object.keys(values) as (keyof ItemInput)[])
+      .filter((k) => !sameInput(original[k], values[k]))
+      .map((k) => [k, values[k]]),
+  ) as Partial<ItemInput>;
+}
+
 /**
  * One field_changed per field that actually differs, with the old value kept
  * (FR-USR-05). `oldOverrides` stands in for a field's raw stored value when a

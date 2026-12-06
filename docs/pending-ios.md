@@ -29,6 +29,8 @@ What the app does differently.
 - Two stock-check sightings scanned close together are both kept.
 - A photo the server fails to send no longer hides the others on an item or ticket; the count says "could not load".
 - Stock check says so when a sighting fails to save, instead of showing "Seen".
+- Saving an item's edit form records only the fields changed, so a change another phone made meanwhile stays.
+- Leaving an item's edit form with no changes no longer asks about unsaved changes.
 
 ## Chores
 

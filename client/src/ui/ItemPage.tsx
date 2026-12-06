@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   addUnit,
   deleteItem,
+  editedFields,
   groupWith,
   type ItemInput,
   addUnits,
@@ -1211,6 +1212,10 @@ function EditItem({
   const unit = Boolean(it.parent_id);
   const parent = parentOf(store.state, it);
   const [values, setValues] = useState(initial);
+  const [original] = useState(initial);
+  const [originalNumber] = useState(numberOf(it));
+  const [originalNickname] = useState(it.nickname ?? "");
+  const [wasRetired] = useState(retired);
   const [number, setNumber] = useState(numberOf(it));
   const [nickname, setNickname] = useState(it.nickname ?? "");
   const [nowRetired, setNowRetired] = useState(retired);
@@ -1239,11 +1244,12 @@ function EditItem({
     weightsOk &&
     (unit ? numbered : named && (!several || (asPool ? validQuantity : firstNumber.trim() !== "" && validTotal)));
   const needsConfirm = asPool || (several && total > 1);
+  const edits = editedFields(original, values);
   const dirty =
-    nowRetired !== retired ||
+    nowRetired !== wasRetired ||
     several ||
-    (unit && (number !== numberOf(it) || nickname !== (it.nickname ?? ""))) ||
-    (Object.keys(values) as (keyof ItemInput)[]).some((k) => values[k] !== initial[k]);
+    (unit && (n !== originalNumber || nickname.trim() !== originalNickname.trim())) ||
+    Object.keys(edits).length > 0;
   // Leaving must not make a counted stack or many units without the confirm.
   useUnsaved(dirty, { save: () => apply().then((target) => target !== null), canSave: canSave && !needsConfirm });
 
@@ -1253,14 +1259,19 @@ function EditItem({
     setError(null);
     try {
       let target = id;
-      if (unit) await updateUnit(store, id, { number: n, nickname: nickname.trim() || null });
-      await updateItem(store, id, unit ? withoutName(values) : values);
+      if (unit) {
+        const unitEdits: { number?: string; nickname?: string | null } = {};
+        if (n !== originalNumber) unitEdits.number = n;
+        if (nickname.trim() !== originalNickname.trim()) unitEdits.nickname = nickname.trim() || null;
+        if (Object.keys(unitEdits).length) await updateUnit(store, id, unitEdits);
+      }
+      await updateItem(store, id, unit ? withoutName(edits) : edits);
       if (asPool) target = await makePool(store, id, qty);
       else if (several) {
         const genericId = await makeGeneric(store, id, firstNumber);
         if (total > 1) await addUnits(store, genericId, total - 1);
       }
-      if (nowRetired !== retired) await (nowRetired ? retireItem : unretireItem)(store, target);
+      if (nowRetired !== wasRetired) await (nowRetired ? retireItem : unretireItem)(store, target);
       return target;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save it");
@@ -1446,7 +1457,7 @@ function EditItem({
 }
 
 /** A unit has no name and no categories of its own: both are its generic's (FR-INV-22, FR-SET-07). */
-function withoutName(values: ItemInput): Partial<ItemInput> {
+function withoutName(values: Partial<ItemInput>): Partial<ItemInput> {
   const { name, category_ids, ...rest } = values;
   return rest;
 }

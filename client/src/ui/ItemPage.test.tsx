@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as act from "../lib/actions";
+import type { ServerEvent } from "../lib/api";
 import { DAY_MS } from "../lib/clock";
 import { currentCode, generics, item, nameOf, unitsOf } from "../lib/inventory";
 import * as mv from "../lib/movement";
@@ -55,6 +56,23 @@ const historyList = () =>
     .getByRole("heading", { name: /^History(?: ·|$)/ })
     .closest("details")!
     .querySelector("ol.history") as HTMLElement;
+
+/** A field of the tent that another phone changed, as a sync brings it in. */
+const changedElsewhere = (field: string, value: unknown, old: unknown): ServerEvent => ({
+  id: "01000000000000000000000001",
+  entity_type: "item",
+  entity_id: tent,
+  type: "field_changed",
+  actor_id: "carol",
+  device_id: "phone-b",
+  device_seq: 1,
+  occurred_at: 1_756_684_860_000,
+  clock_offset: 0,
+  effective_at: 1_756_684_860_000,
+  received_at: 1_756_684_860_000,
+  seq: 1,
+  payload: { field, value, old },
+});
 
 test("a check-out from the page moves at once when no session is running, then asks the event above the actions (FR-OUT-05, FR-OUT-38)", async () => {
   await store.setMeta({ session_event: "Spring camp", session_event_at: store.now() - SESSION_MS });
@@ -397,6 +415,31 @@ test("cancelling an edit with changes asks; Discard drops them", async () => {
   await user.click(within(await dialog()).getByRole("button", { name: "Discard" }));
   expect(await screen.findByRole("heading", { name: "Tent 1" })).toBeInTheDocument();
   expect(item(store.state, tent)?.name).toBe("Tent 1");
+});
+
+test("an edit records only what was changed, so a shelf moved on another phone meanwhile stays", async () => {
+  await act.updateItem(store, tent, { sub_location: "Shelf 1" });
+  renderInShell(<ItemPage store={store} id={tent} />);
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await user.type(screen.getByLabelText("Description"), "Poles in the bag");
+  await store.receive([changedElsewhere("sub_location", "Shelf 2", "Shelf 1")], 1);
+  const before = store.pending.length;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Item"));
+  expect(store.pending.slice(before).map((e) => e.payload.field)).toEqual(["description"]);
+  expect(item(store.state, tent)?.sub_location).toBe("Shelf 2");
+  expect(item(store.state, tent)?.description).toBe("Poles in the bag");
+});
+
+test("leaving an unchanged edit does not ask, even after another phone's change redraws it", async () => {
+  const camp = await act.createCategory(store, "Camp kitchen");
+  await act.updateItem(store, tent, { category_ids: [camp], empty_weight: { value: 18, unit: "lb" } });
+  withDialog();
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await store.receive([changedElsewhere("description", "Poles in the bag", null)], 1);
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Tent 1" })).toBeInTheDocument();
 });
 
 test("a half-typed problem asks on Back; Save records it", async () => {
@@ -1059,4 +1102,18 @@ test("a unit's own purchase date is set on its Edit page, and empty falls back t
   await user.clear(screen.getByLabelText("Bought on"));
   await user.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(item(store.state, unit)?.purchase_date ?? null).toBeNull());
+});
+
+test("a unit edit records only what was changed, so a nickname set on another phone meanwhile stays", async () => {
+  const tents = await act.createGeneric(store, { name: "4-person tent" });
+  const unit = await act.createUnit(store, { parent_id: tents, number: "1" });
+  renderInShell(<ItemPage store={store} id={unit} />);
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await user.type(screen.getByLabelText("Bought on"), "2023-06-02");
+  await store.receive([{ ...changedElsewhere("nickname", "Red", null), entity_id: unit }], 1);
+  const before = store.pending.length;
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(item(store.state, unit)?.purchase_date).toBe("2023-06-02"));
+  expect(store.pending.slice(before).map((e) => e.payload.field)).toEqual(["purchase_date"]);
+  expect(item(store.state, unit)?.nickname).toBe("Red");
 });
