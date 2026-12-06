@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as act from "../lib/actions";
+import { raiseTicket } from "../lib/repairs";
 import { navigate } from "../lib/router";
 import type { Shell } from "../shell";
 import type { Store } from "../lib/store";
@@ -82,4 +83,59 @@ test("unsent records are listed with no Delete button", async () => {
   mount();
   expect(within(screen.getByRole("list", { name: "Unsent records" })).getAllByRole("listitem")).toHaveLength(1);
   expect(screen.queryByRole("button", { name: /Delete/ })).not.toBeInTheDocument();
+});
+
+const unsentRows = () => within(screen.getByRole("list", { name: "Unsent records" })).getAllByRole("listitem");
+
+test("a record about an item opens that item", async () => {
+  const tent = await act.createItem(store, { name: "Tent 1" });
+  mount();
+  await userEvent.setup().click(within(unsentRows()[0]!).getByRole("link"));
+  expect(location.pathname).toBe(`/items/${tent}`);
+});
+
+test("a ticket and a code open the item they are about", async () => {
+  const tent = await act.createItem(store, { name: "Tent 1" });
+  await raiseTicket(store, tent, "zipper broken");
+  await act.bindCode(store, "CODE1", tent);
+  mount();
+  const user = userEvent.setup();
+  for (const i of [1, 2]) {
+    navigate("/settings/unsent", true);
+    await user.click(within(unsentRows()[i]!).getByRole("link"));
+    expect(location.pathname).toBe(`/items/${tent}`);
+  }
+});
+
+test("a record with no item stays plain text", async () => {
+  await act.createLocation(store, "Hall cupboard");
+  mount();
+  const rows = unsentRows();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toHaveTextContent("Hall cupboard");
+  expect(within(rows[0]!).queryByRole("link")).toBeNull();
+});
+
+test("a merged item's records open the item it was merged into", async () => {
+  const a = await act.createItem(store, { name: "Tent 1" });
+  const b = await act.createItem(store, { name: "Tent 2" });
+  await act.mergeItem(store, a, b);
+  mount();
+  const user = userEvent.setup();
+  expect(unsentRows()[0]).toHaveTextContent("Tent 1");
+  for (const i of [0, 2]) {
+    navigate("/settings/unsent", true);
+    await user.click(within(unsentRows()[i]!).getByRole("link"));
+    expect(location.pathname).toBe(`/items/${b}`);
+  }
+});
+
+test("a deleted item's records still open its page", async () => {
+  const tent = await act.createItem(store, { name: "Tent 1" });
+  await act.deleteItem(store, tent);
+  mount();
+  const rows = unsentRows();
+  for (const r of rows) expect(within(r).getByRole("link")).toBeInTheDocument();
+  await userEvent.setup().click(within(rows[0]!).getByRole("link"));
+  expect(location.pathname).toBe(`/items/${tent}`);
 });

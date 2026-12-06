@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "./App";
+import * as act from "./lib/actions";
 import { createApi } from "./lib/api";
 import { DAY_MS } from "./lib/clock";
 import { openDb } from "./lib/db";
@@ -154,6 +155,22 @@ test("the banner opens the unsent records page", async () => {
   await userEvent.setup().click(await screen.findByRole("link", { name: /1 unsent record/ }));
   expect(location.pathname).toBe("/settings/unsent");
   expect(await screen.findByRole("heading", { name: "Unsent records" })).toBeInTheDocument();
+});
+
+test("offline, an unsent record opens its item", async () => {
+  await store.setMeta({
+    token: "tok",
+    user: { id: "u1", name: "Alice", role: "admin", active: true },
+    cursor: 2,
+    log_id: "log-one",
+  });
+  down = true;
+  const tent = await act.createItem(store, { name: "Tent 1" });
+  navigate("/settings/unsent");
+  mount();
+  await userEvent.setup().click(await screen.findByRole("link", { name: /Created · Tent 1/ }));
+  expect(location.pathname).toBe(`/items/${tent}`);
+  expect(await screen.findByRole("heading", { name: "Tent 1" })).toBeInTheDocument();
 });
 
 test("a record made while online is pushed without anyone asking", async () => {

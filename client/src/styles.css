@@ -702,8 +702,17 @@ p a:where(.btn).link,
 .facts .one-of button.link,
 .facts .one-of a:where(.btn).link,
 .history .facts dd > button.link,
-.history .facts dd > a:where(.btn).link {
+.history .facts dd > a:where(.btn).link,
+.unsent button.link,
+.unsent a:where(.btn).link {
   text-decoration: underline;
+}
+
+.unsent button.link,
+.unsent a:where(.btn).link {
+  width: auto;
+  font-size: inherit;
+  text-align: start;
 }
 
 @media (hover: hover) {

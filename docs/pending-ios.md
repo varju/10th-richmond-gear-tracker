@@ -36,6 +36,7 @@ What the app does differently.
 - **Return** on a stack no longer starts on your name when others have some out. It takes yours first, then others' from
   your events, including ones you returned gear from today, then the oldest; pick someone under **Who** to put it
   against them.
+- **Unsent records** opens the item a record is about, offline too.
 
 ## Chores
 

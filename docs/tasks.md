@@ -63,20 +63,6 @@ saves with no warning.
 
 Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
 
-### Open an item from an unsent record
-
-Feature. The rows on **Unsent records** are plain text. Offline, someone checking their queue should be able to tap a
-record and get to that item's view.
-
-- Link each row with a known item to `/items/{id}`. The `item` that [`entries`](../client/src/lib/audit.ts) already
-  returns covers items, tickets, found reports, codes and gear-list changes.
-- A row with no item stays plain text.
-- It must work with no network.
-- Reword FR-OFF-15, and update the guide if it describes the page. This reaches iPhones, so add it to
-  `docs/pending-ios.md`.
-
-Code: [`SettingsUnsent`](../client/src/ui/SettingsUnsent.tsx).
-
 ### Keep the last scanned item in reach
 
 Feature. On the scanner, the confirmation after a move ("Checked out · Tent 1") goes after 4 seconds and cannot be
