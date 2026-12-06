@@ -311,6 +311,68 @@ def test_a_resend_of_a_stored_event_does_not_wait_for_the_write_lock(db, db_path
     assert result["accepted"] == [event["id"]]
 
 
+REFUSED_RESEND = "another device already sent a record with this id"
+
+
+def test_a_stored_id_from_another_device_is_refused(db):
+    theirs = own(ALICE)
+    push(db, ALICE, batch(ALICE, theirs), now=T0)
+    mine = own(BOB, id=theirs["id"])
+
+    result = push(db, BOB, batch(BOB, mine), now=T0)
+
+    assert result["accepted"] == []
+    assert result["rejected"] == [{"id": theirs["id"], "reason": REFUSED_RESEND}]
+    assert stored(db, theirs).device_id == "phone-a"
+    assert db.execute("SELECT count(*) FROM events").fetchone()[0] == 1
+
+
+def test_an_id_the_server_recorded_is_refused(db):
+    made = events.append_server(db, "alice", "code", "ABCDEFGH23", "created", {}, now=T0)
+
+    result = push(db, ALICE, batch(ALICE, own(ALICE, id=made.id)), now=T0)
+
+    assert result["accepted"] == []
+    assert [r["reason"] for r in result["rejected"]] == [REFUSED_RESEND]
+
+
+def test_a_resend_after_someone_else_signs_in_on_the_device_is_accepted(db):
+    event = own(ALICE)
+    push(db, ALICE, batch(ALICE, event), now=T0)
+    bob_on_a = Principal(user_id="bob", device_id="phone-a")
+
+    result = push(db, bob_on_a, batch(bob_on_a, event), now=T0 + 1000)
+
+    assert result["accepted"] == [event["id"]]
+    assert result["rejected"] == []
+    assert stored(db, event).actor_id == "alice"
+    assert db.execute("SELECT count(*) FROM events").fetchone()[0] == 1
+
+
+def test_another_devices_id_racing_the_push_is_refused(db, db_path):
+    theirs = own(BOB)
+    mine = own(ALICE, id=theirs["id"])
+    other = connect(db_path)
+    raced: list[dict] = []
+
+    def interleave(statement: str) -> None:
+        if statement.startswith("BEGIN") and not raced:
+            raced.append(push(other, BOB, batch(BOB, theirs), now=T0))
+
+    db.set_trace_callback(interleave)
+    try:
+        result = push(db, ALICE, batch(ALICE, mine), now=T0)
+    finally:
+        db.set_trace_callback(None)
+        other.close()
+
+    assert raced[0]["accepted"] == [theirs["id"]]
+    assert result["accepted"] == []
+    assert [r["reason"] for r in result["rejected"]] == [REFUSED_RESEND]
+    assert stored(db, theirs).device_id == "phone-b"
+    assert not db.in_transaction
+
+
 def test_events_are_attributed_to_the_credential_not_the_payload(db):
     forged_actor = own(ALICE, device_seq=1, actor_id="bob")
     forged_device = own(ALICE, device_seq=2, device_id="phone-b")

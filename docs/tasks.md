@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A resend is accepted without checking who sent it
-
-Push accepts an event whose id is already stored without comparing the stored event's actor and device with the sender.
-A device that sends another device's event id is told it was accepted, though nothing of its own was stored.
-
-**Considered:** treat a stored id as a resend only when its actor and device match the sender, and reject it otherwise.
-
-Code: [Server push](../src/gear_tracker/sync.py).
-
 ## A late sticker bind is checked against today's state
 
 Push checks `code_bound` and `code_released` against the code's state now, but replay applies them in effective-time
@@ -487,3 +478,13 @@ starts on themselves, so gear gets filed under the wrong person.
 **Considered:** none yet.
 
 Code: [Return form](../client/src/ui/ItemPage.tsx), [Pool return](../client/src/lib/movement.ts).
+
+## A photo resend is accepted without checking who sent it
+
+`photos.already()` treats a stored `photo_added` with the same id and entity as a retry, without comparing its device
+with the uploader's. A device that sends another device's photo id is told it was saved, though only the first file is
+kept.
+
+**Considered:** refuse a stored id from another device, as push does.
+
+Code: [Photo upload](../src/gear_tracker/photos.py).

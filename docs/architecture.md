@@ -142,18 +142,19 @@ older than the retention window is never on the device; the state it produced is
 The same asymmetry applies to trimming. A device drops history past 90 days, and derives nothing from what it dropped.
 It never drops an event it has not yet pushed (NFR-DATA-03).
 
-**Push** is idempotent on event `id`, so a retry after a dropped connection is safe. Events are batched into one
-request, never one call per event (NFR-PERF-05). A day's work is about 100 events and roughly 30 KB, so the 5-second
-target (NFR-PERF-04) is spent on round trips, not payload. Anything the server refuses comes back in `rejected` with a
-reason; the device keeps it and shows it rather than dropping it (NFR-DATA-01). Each event's rules are checked inside
-the write transaction that stores it, so two pushes binding one sticker cannot both pass. A database that cannot take
-the write in time (a lock held past the busy timeout, a full disk) fails the whole push with HTTP 503 `unavailable`.
-That is not a refusal: the device keeps everything unsent and retries with back-off, and events stored before the
-failure are matched by id. The drift flag and the close of a deleted ticket are written in the same transaction as the
-event, so another writer cannot leave them undone. A lock or disk failure there, or one that ends the transaction, is a
-503 like any other; any other failure there is logged and the event stands. After a device push commits, the email is
-read and sent once, and a failure is only logged: a resend of a stored event is skipped, so nothing after the commit
-runs again.
+**Push** is idempotent on event `id`, so a retry after a dropped connection is safe. An id already stored counts as a
+resend only from the device that stored it; from any other device it is refused. The actor is not compared, since a
+device's unsent work goes up under whoever signs in next. Events are batched into one request, never one call per event
+(NFR-PERF-05). A day's work is about 100 events and roughly 30 KB, so the 5-second target (NFR-PERF-04) is spent on
+round trips, not payload. Anything the server refuses comes back in `rejected` with a reason; the device keeps it and
+shows it rather than dropping it (NFR-DATA-01). Each event's rules are checked inside the write transaction that stores
+it, so two pushes binding one sticker cannot both pass. A database that cannot take the write in time (a lock held past
+the busy timeout, a full disk) fails the whole push with HTTP 503 `unavailable`. That is not a refusal: the device keeps
+everything unsent and retries with back-off, and events stored before the failure are matched by id. The drift flag and
+the close of a deleted ticket are written in the same transaction as the event, so another writer cannot leave them
+undone. A lock or disk failure there, or one that ends the transaction, is a 503 like any other; any other failure there
+is logged and the event stands. After a device push commits, the email is read and sent once, and a failure is only
+logged: a resend of a stored event is skipped, so nothing after the commit runs again.
 
 **Pull** is a cursor over `seq`, a server counter assigned inside the insert transaction. It is not a cursor over
 `received_at`: two events can share a timestamp, and an event can commit after a later one has already been read, so a

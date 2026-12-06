@@ -195,21 +195,31 @@ def _stored(conn: sqlite3.Connection, incoming: dict[str, Any]) -> events.Event 
     return events.get(conn, incoming["id"]) if isinstance(incoming.get("id"), str) else None
 
 
+def _resent(principal: Principal, seen: events.Event) -> events.Event:
+    """A stored id is a resend only from the device that sent it. The actor may differ: unsent work
+    goes up under whoever signs in next."""
+    if seen.device_id != principal.device_id:
+        raise Rejected("another device already sent a record with this id")
+    return seen
+
+
 def _check_and_store(
     conn: sqlite3.Connection, principal: Principal, incoming: dict[str, Any], received_at: int, measured_offset: int
 ) -> tuple[events.Event, bool]:
     """The stored event, and whether this call stored it.
 
-    A resend of what is already stored stands, whatever has happened since, and takes no lock.
+    A resend of what this device already stored stands, whatever has happened since, and takes no lock.
+    The same id from another device is refused.
     Otherwise the resend check, the entity rules and the append share one write lock, so two pushes
     cannot both pass a check only one may. The drift flag and a deleted ticket's close are written under the same lock.
     """
     if (seen := _stored(conn, incoming)) is not None:
-        return seen, False
+        return _resent(principal, seen), False
     nested = conn.in_transaction
     conn.execute("SAVEPOINT push_event" if nested else "BEGIN IMMEDIATE")
     try:
         if (seen := _stored(conn, incoming)) is not None:
+            seen = _resent(principal, seen)
             conn.execute("RELEASE push_event" if nested else "COMMIT")
             return seen, False
         _check_entity_rules(conn, principal, incoming)
