@@ -28,16 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A late sticker bind is checked against today's state
-
-Push checks `code_bound` and `code_released` against the code's state now, but replay applies them in effective-time
-order. A phone offline since before a code was bound to P and later released can bind it to a tent in between. The
-server accepts, replay ends with the code released, and the phone was told it worked.
-
-**Considered:** refuse a bind or release that sorts before the code's latest bind or release.
-
-Code: [Binding rules](../src/gear_tracker/sync.py).
-
 ## A counted stack can be deleted while out
 
 The Edit item screen and the delete action both check `status === "out"`. Pools keep status `in` and track holders
@@ -488,3 +478,13 @@ kept.
 **Considered:** refuse a stored id from another device, as push does.
 
 Code: [Photo upload](../src/gear_tracker/photos.py).
+
+## Find late sticker changes stored before the fix
+
+Binds and releases accepted before the late-bind check may sit in the log out of order. Replay can then show a code
+released though the phone was told its bind worked.
+
+**Considered:** a one-off query on production for a bind or release whose `received_at` order differs from its replay
+order on the same code; fix any hits by hand.
+
+Code: [Binding rules](../src/gear_tracker/sync.py).

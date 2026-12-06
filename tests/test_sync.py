@@ -910,12 +910,107 @@ def test_any_signed_in_user_may_release_a_bound_code(db):
     unmade = own(USER, entity_type="code", entity_id="ZZZZZZZZZZ", type="code_released", payload={})
     assert reasons(db, USER, unmade) == ["not one of our codes"]
 
-    events.append_server(db, "alice", "code", "ABCDEFGH23", "created", {}, now=T0)
+    events.append_server(db, "alice", "code", "ABCDEFGH23", "created", {}, now=T0 - 1)
     release = own(USER, entity_type="code", entity_id="ABCDEFGH23", type="code_released", payload={}, device_seq=2)
     assert reasons(db, USER, release) == ["this code is not on anything"]
 
-    events.append_server(db, "alice", "code", "ABCDEFGH23", "code_bound", {"item_id": "tent-1"}, now=T0)
+    events.append_server(db, "alice", "code", "ABCDEFGH23", "code_bound", {"item_id": "tent-1"}, now=T0 - 1)
     assert reasons(db, USER, {**release, "device_seq": 3}) == []
+
+
+REFUSED_LATE = "someone else changed this sticker after you did"
+
+
+def _code_event(principal, type, at, seq, **payload):
+    return own(
+        principal,
+        entity_type="code",
+        entity_id="ABCDEFGH23",
+        type=type,
+        payload=payload,
+        device_seq=seq,
+        occurred_at=at,
+    )
+
+
+def _push_at(db, principal, now, *events_):
+    return push(db, principal, batch(principal, *events_, client_time=now), now=now)
+
+
+def test_a_late_bind_behind_a_newer_bind_and_release_is_refused(db):
+    events.append_server(db, "server", "code", "ABCDEFGH23", "created", {}, now=T0)
+    _push_at(db, BOB, T0 + 2 * HOUR, _code_event(BOB, "code_bound", T0 + 2 * HOUR, 1, item_id="p"))
+    _push_at(db, BOB, T0 + 4 * HOUR, _code_event(BOB, "code_released", T0 + 4 * HOUR, 2))
+
+    late = _code_event(ALICE, "code_bound", T0 + 3 * HOUR, 1, item_id="tent-1")
+    result = _push_at(db, ALICE, T0 + 5 * HOUR, late)
+
+    assert result["accepted"] == []
+    assert [r["reason"] for r in result["rejected"]] == [REFUSED_LATE]
+    assert events.get(db, late["id"]) is None
+    assert (derived.get_entity(db, "code", "ABCDEFGH23") or {}).get("item_id") is None
+
+
+def test_a_late_release_behind_a_rebind_is_refused(db):
+    events.append_server(db, "server", "code", "ABCDEFGH23", "created", {}, now=T0)
+    events.append_server(db, "server", "code", "ABCDEFGH23", "code_bound", {"item_id": "p"}, now=T0 + HOUR)
+    _push_at(db, BOB, T0 + 2 * HOUR, _code_event(BOB, "code_released", T0 + 2 * HOUR, 1))
+    _push_at(db, BOB, T0 + 4 * HOUR, _code_event(BOB, "code_bound", T0 + 4 * HOUR, 2, item_id="q"))
+
+    late = _code_event(ALICE, "code_released", T0 + 3 * HOUR, 1)
+    result = _push_at(db, ALICE, T0 + 5 * HOUR, late)
+
+    assert result["accepted"] == []
+    assert [r["reason"] for r in result["rejected"]] == [REFUSED_LATE]
+    assert events.get(db, late["id"]) is None
+    assert (derived.get_entity(db, "code", "ABCDEFGH23") or {}).get("item_id") == "q"
+
+
+def test_a_bind_pushed_late_with_nothing_newer_on_its_code_is_accepted(db):
+    events.append_server(db, "server", "code", "ABCDEFGH23", "created", {}, now=T0)
+    events.append_server(db, "server", "code", "BCDEFGHJ34", "created", {}, now=T0)
+    other = _code_event(BOB, "code_bound", T0 + 2 * HOUR, 1, item_id="p")
+    other["entity_id"] = "BCDEFGHJ34"
+    _push_at(db, BOB, T0 + 2 * HOUR, other)
+
+    late = _code_event(ALICE, "code_bound", T0 + HOUR, 1, item_id="tent-1")
+    result = _push_at(db, ALICE, T0 + DAY, late)
+
+    assert result["accepted"] == [late["id"]]
+    assert result["rejected"] == []
+    assert (derived.get_entity(db, "code", "ABCDEFGH23") or {}).get("item_id") == "tent-1"
+    assert (derived.get_entity(db, "code", "BCDEFGHJ34") or {}).get("item_id") == "p"
+
+
+def test_two_devices_at_the_same_time_sort_by_device_id(db):
+    for code in ("ABCDEFGH23", "BCDEFGHJ34"):
+        events.append_server(db, "server", "code", code, "created", {}, now=T0)
+    at = T0 + HOUR
+
+    first = _code_event(ALICE, "code_bound", at, 1, item_id="p")
+    second = _code_event(BOB, "code_released", at, 1)
+    assert _push_at(db, ALICE, at, first)["rejected"] == []
+    assert _push_at(db, BOB, at, second)["rejected"] == []
+
+    other = {"entity_id": "BCDEFGHJ34"}
+    behind = {**_code_event(ALICE, "code_released", at, 2), **other}
+    ahead = {**_code_event(BOB, "code_bound", at, 2, item_id="q"), **other}
+    assert _push_at(db, BOB, at, ahead)["rejected"] == []
+    result = _push_at(db, ALICE, at, behind)
+    assert [r["reason"] for r in result["rejected"]] == [REFUSED_LATE]
+
+
+def test_release_then_rebind_in_one_push_is_accepted(db):
+    events.append_server(db, "server", "code", "ABCDEFGH23", "created", {}, now=T0)
+    events.append_server(db, "server", "code", "ABCDEFGH23", "code_bound", {"item_id": "tent-1"}, now=T0)
+
+    release = _code_event(ALICE, "code_released", T0 + HOUR, 1)
+    rebind = _code_event(ALICE, "code_bound", T0 + HOUR, 2, item_id="tent-2")
+    result = _push_at(db, ALICE, T0 + 2 * HOUR, release, rebind)
+
+    assert result["accepted"] == [release["id"], rebind["id"]]
+    assert result["rejected"] == []
+    assert (derived.get_entity(db, "code", "ABCDEFGH23") or {}).get("item_id") == "tent-2"
 
 
 def test_created_may_not_set_system_fields(db):

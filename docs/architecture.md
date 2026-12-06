@@ -499,7 +499,9 @@ explaining why.
 
 A device may also release a bound code, deliberately, with a `code_released` event that clears `item_id` (FR-TAG-14).
 Unlike a replace, this is not superseded by a new sticker: the code goes back to unassigned and may be bound to a
-different item later. The server refuses to release a code that is not on anything.
+different item later. The server refuses to release a code that is not on anything. A bind or release that sorts before
+another bind or release of the same code is refused too: the code's state it was checked against is not the one replay
+applies it to.
 
 A pool (FR-INV-34) may carry a code too, on the container that holds the stack rather than on a labelled unit
 (FR-TAG-15): the same `code_bound` event, targeting the pool's own item id. The guard that refuses a code on a generic

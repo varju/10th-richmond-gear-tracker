@@ -210,8 +210,9 @@ def _check_and_store(
 
     A resend of what this device already stored stands, whatever has happened since, and takes no lock.
     The same id from another device is refused.
-    Otherwise the resend check, the entity rules and the append share one write lock, so two pushes
-    cannot both pass a check only one may. The drift flag and a deleted ticket's close are written under the same lock.
+    Otherwise the resend check, the entity rules, the append and the code-order check share one write lock,
+    so two pushes cannot both pass a check only one may.
+    The drift flag and a deleted ticket's close are written under the same lock.
     """
     if (seen := _stored(conn, incoming)) is not None:
         return _resent(principal, seen), False
@@ -224,6 +225,7 @@ def _check_and_store(
             return seen, False
         _check_entity_rules(conn, principal, incoming)
         stored = events.append(conn, incoming, received_at=received_at)
+        _check_code_is_newest(conn, stored)
         _follow_up(conn, stored, measured_offset, received_at)
         conn.execute("RELEASE push_event" if nested else "COMMIT")
         return stored, True
@@ -426,6 +428,23 @@ def _check_entity_rules(conn: sqlite3.Connection, principal: Principal, incoming
                 raise Rejected("not one of our codes")
             if code.get("item_id") is None:
                 raise Rejected("this code is not on anything")
+
+
+def _check_code_is_newest(conn: sqlite3.Connection, stored: events.Event) -> None:
+    """A bind or release was checked against the code as it is now, so it must sort after every other one.
+
+    One that sorts before would apply to a state it was not checked against.
+    """
+    if stored.entity_type != "code" or stored.type not in ("code_bound", "code_released"):
+        return
+    later = conn.execute(
+        "SELECT 1 FROM events WHERE entity_type = 'code' AND entity_id = ?"
+        " AND type IN ('code_bound', 'code_released')"
+        " AND (effective_at, device_id, device_seq) > (?, ?, ?) LIMIT 1",
+        (stored.entity_id, stored.effective_at, stored.device_id, stored.device_seq),
+    ).fetchone()
+    if later is not None:
+        raise Rejected("someone else changed this sticker after you did")
 
 
 def _check_own_untouched_ticket(conn: sqlite3.Connection, principal: Principal, ticket_id: str) -> None:
