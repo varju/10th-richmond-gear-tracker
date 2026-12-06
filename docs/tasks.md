@@ -240,6 +240,15 @@ Code: [`useFolds`](../client/src/ui/folds.ts).
 
 **Deferred because:** low priority; the fold only needs reopening.
 
+### Item edits overwrite another phone's categories
+
+Bug. Changing categories on **Edit item** sends the whole list as the form saw it. A category another phone added or
+removed meanwhile is undone.
+
+**Considered:** send which categories were added and removed.
+
+Code: [`EditItem`](../client/src/ui/ItemPage.tsx), [`updateItem`](../client/src/lib/actions.ts).
+
 ### Turn unused units into a counted stack
 
 Feature. A name saved with labelled units can become a counted stack only once every unit is gone, which takes an Admin
