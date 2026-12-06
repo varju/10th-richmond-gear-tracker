@@ -71,9 +71,9 @@ the same search.
 
 - Once there is text in Home's search box, show what **All items** shows: the count, the filters and the list, including
   its rules for opening units.
-- Share the component rather than copying it.
-- Proposed: render it in place on Home, so the search box keeps focus and the iPhone keyboard stays up. Moving to
-  `/items` on the first keystroke risks both.
+- **Decided:** render it in place on Home, so the search box keeps focus and the iPhone keyboard stays up. One shared
+  `Search` component holds the box, count, filters and list, and takes the screen's path for its URL. **All items** is
+  just `Search`; Home shows its results only while there is text or a filter.
 - Keep the filters in the URL, so back restores them. A filter still set after the text is cleared should keep the list
   up.
 - Home with no search stays as it is, and its search box stays first. FR-INV-76 still opens it focused.
