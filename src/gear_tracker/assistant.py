@@ -74,6 +74,7 @@ from gear_tracker import (
     events,
     inventory_csv,
     labels,
+    localtime,
     mail,
     notify,
     sync,
@@ -824,10 +825,11 @@ def add_to_reservation(reservation_id: str, item_id: str, quantity: StrictInt | 
 
 
 def _link_pool_out(conn: Any, who: Any, state: Any, r: dict[str, Any], it: dict[str, Any]) -> dict[str, Any]:
-    """A pool's counts under this reservation's name join it, unless packing a live reservation."""
+    """A pool's counts under this reservation's name, out by its last day, join it, unless packing a live one."""
     live = {other["id"] for other in views.reservations(state)}
     name = views.event_name_key(r.get("event") or "")
-    lots = [
+    cutoff = _cutoff(r)
+    named = [
         lot
         for out in views.pool_lots(it)
         for lot in out["lots"]
@@ -836,8 +838,9 @@ def _link_pool_out(conn: Any, who: Any, state: Any, r: dict[str, Any], it: dict[
         and lot["event"]
         and views.event_name_key(lot["event"]) == name
     ]
+    lots = [lot for lot in named if lot["at"] < cutoff]
     if not lots:
-        raise BadRequest("it is not out under this event")
+        raise BadRequest("it went out after the event ended" if named else "it is not out under this event")
     drafts = [
         _draft(
             "item",
@@ -855,10 +858,16 @@ def _link_pool_out(conn: Any, who: Any, state: Any, r: dict[str, Any], it: dict[
     return {"reservation_id": r["id"], "item_id": it["id"], "corrected": True}
 
 
+def _cutoff(r: dict[str, Any]) -> int:
+    """The first millisecond after the reservation's last day."""
+    return localtime.start_of_day(datetime.date.fromisoformat(r["ends"]) + datetime.timedelta(days=1))
+
+
 def link_out_to_reservation(reservation_id: str, item_id: str) -> dict[str, Any]:
-    """Claim gear that went out before the plan did (FR-RES-17). The movement stands; its event is put
-    right by an appended record (FR-OUT-16), and the item joins the gear list by name. A pool joins by
-    quantity, with only its counts out under this reservation's event name. Nothing moves."""
+    """Claim gear that went out before the plan did (FR-RES-17), by the reservation's last day. The
+    movement stands; its event is put right by an appended record (FR-OUT-16), and the item joins the
+    gear list by name. A pool joins by quantity, with only its counts out under this reservation's
+    event name. Nothing moves."""
     with _open() as (conn, who):
         state = _state(conn)
         r = _reservation(state, reservation_id)
@@ -868,6 +877,8 @@ def link_out_to_reservation(reservation_id: str, item_id: str) -> dict[str, Any]
         movement = it.get("movement") or {}
         if it.get("status") != "out" or not movement:
             raise BadRequest("it is not out")
+        if movement.get("reservation_id") != r["id"] and movement["at"] >= _cutoff(r):
+            raise BadRequest("it went out after the event ended")
         drafts = []
         if movement.get("event") != r.get("event") or movement.get("reservation_id") != r["id"]:
             correction = {"movement_id": movement["id"], "event": r.get("event"), "reservation_id": r["id"]}

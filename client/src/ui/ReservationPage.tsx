@@ -13,6 +13,7 @@ import {
 import {
   cancelReservation,
   checkOutPoolLine,
+  claimable,
   conflicts,
   linkOut,
   nearby,
@@ -201,10 +202,10 @@ export function ReservationPage({
   const filtering = filter && !r.cancelled;
   const outElsewhere = (itemId: string) => {
     const it = item(state, itemId);
-    return it?.status === "out" && it.movement?.reservation_id !== r.id;
+    return !!it && claimable(r, it);
   };
-  // A line with no record on this device is not packed either, so it stays. Gear out under
-  // another event stays while returning, to offer It's with us.
+  // A line with no record on this device is not packed either, so it stays. Gear It's with us
+  // can claim stays while returning.
   const keep = (itemId: string) =>
     (returning ? stillOut : unpacked).has(resolveItem(state, itemId)) ||
     !state.item?.[itemId] ||
@@ -222,13 +223,7 @@ export function ReservationPage({
   const notLinked = (unlinked ?? "")
     .split(",")
     .map((itemId) => item(state, itemId))
-    .filter(
-      (it): it is Item =>
-        !!it &&
-        (isPool(it)
-          ? unlinkedLots(state, r, it.id).length > 0
-          : it.status === "out" && it.movement?.reservation_id !== r.id),
-    );
+    .filter((it): it is Item => !!it && (isPool(it) ? unlinkedLots(state, r, it.id).length > 0 : claimable(r, it)));
   // One column when the second would be empty.
   const twoCol = wide && others.length > 0;
   const listed = r.items.length > 0 || r.generics.length > 0;

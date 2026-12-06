@@ -508,15 +508,21 @@ export async function addExtra(store: Store, id: string, itemId: string): Promis
   else await setQuantity(store, id, change.item_id, change.quantity);
 }
 
-/** A pool's counts out under this event's name and not packing a live reservation. Others' counts stay with them. */
+/** A pool's counts out under this event's name by its last day, not packing a live reservation. Others' counts stay with them. */
 export function unlinkedLots(state: State, r: Reservation, itemId: string): PoolLot[] {
+  return ownLots(state, r, itemId).filter((lot) => todayIso(lot.at) <= r.ends);
+}
+
+/** A pool's counts out under this event's name, not already on it and not packing a live reservation. */
+function ownLots(state: State, r: Reservation, itemId: string): PoolLot[] {
   const it = item(state, itemId);
   if (!it || !isPool(it)) return [];
-  const name = eventNameKey(r.event);
   return poolLots(it)
     .flatMap((o) => o.lots)
     .filter((lot) => {
-      if (lot.event === null || eventNameKey(lot.event) !== name || lot.reservation_id === r.id) return false;
+      if (lot.event === null || eventNameKey(lot.event) !== eventNameKey(r.event) || lot.reservation_id === r.id) {
+        return false;
+      }
       const packing = lot.reservation_id === null ? undefined : reservation(state, lot.reservation_id);
       return !packing || !!packing.cancelled;
     });
@@ -576,6 +582,12 @@ export async function makeEventToday(store: Store, name: string): Promise<string
   return createReservation(store, { event: tidyName(name), starts: today, ends: today, items: [], generics: [] });
 }
 
+/** Out, not packing this reservation, and checked out or handed over by its last day: It's with us can claim it (FR-RES-17). */
+export function claimable(r: Reservation, it: Item): boolean {
+  const m = it.movement as Movement | undefined;
+  return it.status === "out" && !!m && m.reservation_id !== r.id && todayIso(m.at) <= r.ends;
+}
+
 /** Gear that is out but not packing this reservation. What this camp can claim (FR-RES-17). */
 export function outElsewhere(state: State, r: Reservation): Item[] {
   const named = new Set(namedItems(state, r));
@@ -583,11 +595,7 @@ export function outElsewhere(state: State, r: Reservation): Item[] {
     .filter((it) =>
       isPool(it)
         ? !it.merged_into && unlinkedLots(state, r, it.id).length > 0
-        : !it.generic &&
-          it.status === "out" &&
-          !it.merged_into &&
-          !named.has(it.id) &&
-          it.movement?.reservation_id !== r.id,
+        : !it.generic && !it.merged_into && !named.has(it.id) && claimable(r, it),
     )
     .sort(byName(state));
 }
@@ -629,13 +637,17 @@ export async function linkOut(store: Store, id: string, itemId: string): Promise
   if (!it) throw new Error("no such item");
   if (isPool(it)) {
     const lots = unlinkedLots(store.state, r, it.id);
-    if (lots.length === 0) throw new Error("it is not out");
+    if (lots.length === 0) {
+      const late = ownLots(store.state, r, it.id).length > 0;
+      throw new Error(late ? "it went out after the event ended" : "it is not out");
+    }
     for (const lot of lots) await correctEvent(store, it.id, lot.id, r.event, r.id);
     await addExtra(store, id, it.id);
     return;
   }
   const movement = it.movement as Movement | undefined;
   if (it.status !== "out" || !movement) throw new Error("it is not out");
+  if (movement.reservation_id !== r.id && !claimable(r, it)) throw new Error("it went out after the event ended");
   if (movement.event !== r.event || movement.reservation_id !== r.id) {
     await correctEvent(store, it.id, movement.id, r.event, r.id);
   }

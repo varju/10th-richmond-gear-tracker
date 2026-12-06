@@ -733,9 +733,10 @@ a new row, so gear still out from last year is not dated with this year's (FR-RE
 names no event, so it comes off the holder's oldest lots. That rule lives only in replay, so changing it rewrites
 nothing in the log. A new derived field, or a change to a replay rule, needs `gear-admin rebuild` on the server after
 the deploy, and `SNAPSHOT_VERSION` in `store.ts` makes each device fetch a fresh snapshot. Counts on a pool join the new
-reservation as a quantity line, and It's with us offers only a pool's counts under the reservation's own name. The new
-reservation is a `created` naming each item, then one `event_corrected` per item, as FR-RES-17 does. Units are named one
-by one, not as a generic line. An item that fails to link stays on the list, unpacked, with It's with us to try again.
+reservation as a quantity line, and It's with us offers only a pool's counts under the reservation's own name. It offers
+no gear checked out or handed over after the reservation's last day. The new reservation is a `created` naming each
+item, then one `event_corrected` per item, as FR-RES-17 does. Units are named one by one, not as a generic line. An item
+that fails to link stays on the list, unpacked, with It's with us to try again.
 
 Conflicts are checked on the device, against the state it has (FR-RES-05, FR-RES-15). Two phones offline can both save
 clashing reservations; both land, and the reservation page then names the clash. That is the same trade as the in-use

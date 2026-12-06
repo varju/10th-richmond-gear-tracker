@@ -29,9 +29,11 @@ let tents: string;
 let t1: string;
 let t2: string;
 let fall: string;
+let ahead = 0;
 
 beforeEach(async () => {
-  store = await openStore();
+  ahead = 0;
+  store = await openStore(() => ahead);
   await seedUsers(store, [alice]);
   const cold = await act.createLocation(store, "Cold locker");
   tents = await act.createGeneric(store, { name: "4-person tent", home_location_id: cold });
@@ -593,6 +595,47 @@ test("on an ended event, Not returned keeps gear out under another event, to off
   expect(screen.getByRole("checkbox", { name: "Not returned" })).toBeChecked();
   expect(screen.getByLabelText("It's with us: 4-person tent #1")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: /^1 × 4-person tent/ })).not.toBeInTheDocument();
+});
+
+test("an ended event offers neither It's with us nor linking for gear checked out after it ended (FR-RES-17, FR-RES-58)", async () => {
+  const stove = await act.createItem(store, { name: "Stove" });
+  const lamp = await act.createItem(store, { name: "Lamp" });
+  const bowls = await act.createPool(store, { name: "Bowls" }, 10);
+  ahead = Date.parse("2026-10-03T19:00:00Z") - T0;
+  await checkOutUnplanned(store, lamp, "Meeting");
+  ahead = Date.parse("2026-10-05T19:00:00Z") - T0;
+  await checkOutUnplanned(store, t1, "Winter Camp");
+  await checkOutUnplanned(store, stove, "Winter Camp");
+  await checkOutUnplanned(store, bowls, "Fall Camp", 4);
+  navigate(`/events/${fall}`);
+  renderInShell(<ReservationPage store={store} id={fall} />, () => Date.parse("2026-10-10T19:00:00Z"));
+  expect(screen.getByRole("checkbox", { name: "Not returned" })).toBeChecked();
+  expect(screen.queryByLabelText("It's with us: 4-person tent #1")).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /^4-person tent #1/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Everything is back.")).toBeInTheDocument();
+  expect(screen.getByRole("option", { name: "Lamp" })).toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Stove" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Bowls" })).not.toBeInTheDocument();
+});
+
+test("gear never returned and handed over for a newer event is not offered on the ended one (FR-RES-17, FR-RES-58)", async () => {
+  ahead = Date.parse("2026-10-03T19:00:00Z") - T0;
+  await mv.checkOut(store, t1, { event: "Fall Camp", reservation_id: fall });
+  const winter = await res.createReservation(store, {
+    event: "Winter Camp",
+    starts: "2026-12-04",
+    ends: "2026-12-06",
+    items: [t1],
+    generics: [],
+  });
+  ahead = Date.parse("2026-12-03T19:00:00Z") - T0;
+  await mv.transfer(store, t1, { to: "bob", event: "Winter Camp", reservation_id: winter });
+  navigate(`/events/${fall}`);
+  renderInShell(<ReservationPage store={store} id={fall} />, () => Date.parse("2026-12-10T19:00:00Z"));
+  expect(screen.getByRole("checkbox", { name: "Not returned" })).toBeChecked();
+  expect(screen.queryByLabelText("It's with us: 4-person tent #1")).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /^4-person tent #1/ })).not.toBeInTheDocument();
+  expect(screen.getByText("Everything is back.")).toBeInTheDocument();
 });
 
 test("an ended event with no gear listed offers no filter", async () => {

@@ -57,6 +57,46 @@ test("upcoming and past split on today; cancelled ones are gone", async () => {
   expect(res.reservation(store.state, c)?.cancelled).toBe(true);
 });
 
+test("an event does not offer gear checked out after its last day (FR-RES-17)", async () => {
+  const f = await fixture();
+  const id = await res.createReservation(store, { ...fall, items: [f.t1], generics: [] });
+  clock = Date.UTC(2026, 9, 5, 5);
+  await checkOutUnplanned(store, f.stove, "Meeting");
+  clock = Date.UTC(2026, 9, 5, 18);
+  await checkOutUnplanned(store, f.t1, "Winter Camp");
+  await checkOutUnplanned(store, f.tarp, "Winter Camp");
+  const r = res.reservation(store.state, id)!;
+  expect(res.outElsewhere(store.state, r).map(shown)).toEqual(["Stove"]);
+  expect(res.claimable(r, inv.item(store.state, f.t1)!)).toBe(false);
+  expect(res.claimable(r, inv.item(store.state, f.stove)!)).toBe(true);
+  await expect(res.linkOut(store, id, f.tarp)).rejects.toThrow("it went out after the event ended");
+});
+
+test("this year's Fall Camp gear is not offered on last year's (FR-RES-17)", async () => {
+  const f = await fixture();
+  const id = await res.createReservation(store, { ...fall, items: [], generics: [] });
+  clock = Date.UTC(2027, 9, 2, 18);
+  await checkOutUnplanned(store, f.stove, "Fall Camp");
+  const r = res.reservation(store.state, id)!;
+  expect(res.claimable(r, inv.item(store.state, f.stove)!)).toBe(false);
+  expect(res.outElsewhere(store.state, r)).toEqual([]);
+});
+
+test("an event links only a pool's counts checked out by its last day (FR-RES-17)", async () => {
+  await fixture();
+  const bowls = await act.createPool(store, { name: "Bowls" }, 10);
+  clock = Date.UTC(2026, 9, 3, 18);
+  await checkOutUnplanned(store, bowls, "Fall Camp", 3);
+  clock = Date.UTC(2026, 9, 12, 18);
+  await checkOutUnplanned(store, bowls, "Fall Camp", 4);
+  const id = await res.createReservation(store, { ...fall, items: [], generics: [] });
+  expect(res.unlinkedLots(store.state, res.reservation(store.state, id)!, bowls).map((l) => l.count)).toEqual([3]);
+  await res.linkOut(store, id, bowls);
+  expect(res.reservation(store.state, id)?.generics).toEqual([{ item_id: bowls, quantity: 3 }]);
+  expect(res.outElsewhere(store.state, res.reservation(store.state, id)!)).toEqual([]);
+  await expect(res.linkOut(store, id, bowls)).rejects.toThrow("it went out after the event ended");
+});
+
 test("an item named in two overlapping reservations is a conflict, named by event (FR-RES-05)", async () => {
   const f = await fixture();
   await res.createReservation(store, { ...fall, items: [f.t1, f.stove], generics: [] });

@@ -1885,9 +1885,11 @@ def test_link_out_to_reservation_corrects_the_movement_and_adds_the_item(db_path
     assert assistant.link_out_to_reservation(rid, stove)["corrected"] is False
 
 
-def _out_unplanned(db_path, item_id, event, count):
+def _out_unplanned(db_path, item_id, event, count=None):
     """Gear out under an event name with no reservation, as an older app build records it."""
-    payload = {"holder_id": ALICE, "event": event, "count": count, "reservation_id": None}
+    payload = {"holder_id": ALICE, "event": event, "reservation_id": None}
+    if count is not None:
+        payload["count"] = count
     with open_db(db_path) as conn:
         events.append_server(conn, ALICE, "item", item_id, "checked_out", payload, now=long_ago())
 
@@ -1908,6 +1910,32 @@ def test_link_out_to_reservation_takes_a_pools_counts_under_that_event(db_path, 
     ]
     with pytest.raises(BadRequest):
         assistant.link_out_to_reservation(rid, pool_id)
+
+
+def test_link_out_to_reservation_leaves_a_pools_counts_out_after_the_event(db_path, tools, pool_id):
+    rid = assistant.create_reservation(event="Fall Camp", starts="2020-10-02", ends="2020-10-04")["reservation_id"]
+    _out_unplanned(db_path, pool_id, "Fall Camp", 4)
+
+    with pytest.raises(BadRequest, match="after the event ended"):
+        assistant.link_out_to_reservation(rid, pool_id)
+
+    assert not entity(db_path, "reservation", rid).get("generics")
+
+
+def test_link_out_to_reservation_refuses_an_item_out_under_another_event_after_the_event(db_path, tools):
+    rid = assistant.create_reservation(event="Fall Camp", starts="2020-10-02", ends="2020-10-04")["reservation_id"]
+    _out_unplanned(db_path, tools["stove"], "Meeting")
+
+    with pytest.raises(BadRequest, match="after the event ended"):
+        assistant.link_out_to_reservation(rid, tools["stove"])
+
+
+def test_link_out_to_reservation_refuses_an_item_under_the_events_own_name_after_the_event(db_path, tools):
+    rid = assistant.create_reservation(event="Fall Camp", starts="2020-10-02", ends="2020-10-04")["reservation_id"]
+    _out_unplanned(db_path, tools["stove"], "Fall Camp")
+
+    with pytest.raises(BadRequest, match="after the event ended"):
+        assistant.link_out_to_reservation(rid, tools["stove"])
 
 
 def test_a_pools_line_stays_at_what_is_packed_after_a_return_or_a_send_home(db_path, tools, pool_id):
