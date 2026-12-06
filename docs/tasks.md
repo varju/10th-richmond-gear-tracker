@@ -28,18 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Reservation capacity adds up separate dates
-
-Both conflict implementations add every reservation that intersects the draft, even if those reservations never overlap
-each other. With two stoves, a new five-day reservation for one is refused when one existing booking uses a stove on the
-first two days and another uses one on the last two.
-
-**Considered:** compare peak simultaneous demand over the draft window and name the bookings contributing to a real
-shortage.
-
-Code: [Client conflict calculation](../client/src/lib/reservations.ts),
-[server conflict calculation](../src/gear_tracker/conflicts.py), [form save gate](../client/src/ui/ReservationForm.tsx).
-
 ## Stock check misses merged stickers
 
 Stock check reads a sticker's raw item ID. Old stickers are intentionally left pointing at a merged record, with normal
@@ -441,3 +429,30 @@ back to its first occurrence.
 **Considered:** build an `rruleset` with one rule per entry.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+## A clash names the peak count, not each booking's own
+
+A booking named in a clash shows the busiest short day's total, even when its own days are short by less. The leader is
+told the wrong amount to give up.
+
+**Considered:** keep each booking's worst daily total and show that.
+
+Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
+
+## A late check-out can deepen an existing clash
+
+Moving an event's end date out at check-out is refused only when a new booking would clash. A booking that already
+clashes can end up shorter on the added days, and the date still moves.
+
+**Considered:** compare each clash's detail as well as its id.
+
+Code: [`extendToToday`](../client/src/lib/reservations.ts), [assistant check-out](../src/gear_tracker/assistant.py).
+
+## An event can reserve more than we own
+
+A shortage is reported only against other bookings, so a single event asking for more of a generic than we own saves
+with no warning.
+
+**Considered:** refuse or warn when the draft alone needs more than are owned, on both sides.
+
+Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).

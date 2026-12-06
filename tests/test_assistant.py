@@ -2708,6 +2708,22 @@ def test_the_end_date_stays_put_when_it_would_clash_but_the_gear_joins(db_path, 
     assert entity(db_path, "item", tools["t1"])["movement"]["reservation_id"] == camp["id"]
 
 
+def test_the_end_date_stays_put_when_it_would_leave_a_later_day_short_of_a_generic(db_path, tools, monkeypatch):
+    _days_ago(monkeypatch, 3)
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    monkeypatch.undo()
+    today = views.today(events.now_ms())
+    yesterday = views.today(events.now_ms() - 86_400_000)
+    assistant.create_reservation(
+        "Later", yesterday, today, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)]
+    )
+
+    assistant.check_out(tools["stove"], event="Fall Camp")
+    [camp] = _reservations_named(db_path, "Fall Camp")
+    assert camp["ends"] < today
+    assert tools["stove"] in camp["items"]
+
+
 def test_a_unit_counts_against_its_generics_line_and_a_named_item_is_not_added_again(db_path, tools):
     today = views.today(events.now_ms())
     assistant.create_reservation(

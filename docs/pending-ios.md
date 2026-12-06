@@ -23,6 +23,8 @@ What the app does differently.
   **Sign in**.
 - A photo the server refuses no longer vanishes: it is listed under **records the server refused**, with the reason,
   until **Discard**.
+- An event no longer clashes with two events that use the same gear on different days; it clashes only when one day
+  needs more than we have, and names only the events on that day.
 
 ## Chores
 

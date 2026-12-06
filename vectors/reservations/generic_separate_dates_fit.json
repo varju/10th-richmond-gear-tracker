@@ -1,0 +1,62 @@
+{
+  "name": "a generic fits when the camps that want it never share a day (FR-RES-15)",
+  "state": {
+    "item": {
+      "stoves": {
+        "name": "Camp stove",
+        "generic": true
+      },
+      "s1": {
+        "parent_id": "stoves",
+        "number": "1",
+        "status": "in",
+        "holder_id": null
+      },
+      "s2": {
+        "parent_id": "stoves",
+        "number": "2",
+        "status": "in",
+        "holder_id": null
+      }
+    },
+    "reservation": {
+      "r-a": {
+        "event": "Beaver day",
+        "starts": "2026-10-01",
+        "ends": "2026-10-02",
+        "items": [],
+        "generics": [
+          {
+            "item_id": "stoves",
+            "quantity": 1
+          }
+        ]
+      },
+      "r-b": {
+        "event": "Scout hike",
+        "starts": "2026-10-04",
+        "ends": "2026-10-05",
+        "items": [],
+        "generics": [
+          {
+            "item_id": "stoves",
+            "quantity": 1
+          }
+        ]
+      }
+    }
+  },
+  "draft": {
+    "event": "Cubs",
+    "starts": "2026-10-01",
+    "ends": "2026-10-05",
+    "items": [],
+    "generics": [
+      {
+        "item_id": "stoves",
+        "quantity": 1
+      }
+    ]
+  },
+  "conflicts": []
+}

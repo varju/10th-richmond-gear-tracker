@@ -1,0 +1,73 @@
+{
+  "name": "camps that share only an end day share the gear (FR-RES-15)",
+  "state": {
+    "item": {
+      "stoves": {
+        "name": "Camp stove",
+        "generic": true
+      },
+      "s1": {
+        "parent_id": "stoves",
+        "number": "1",
+        "status": "in",
+        "holder_id": null
+      },
+      "s2": {
+        "parent_id": "stoves",
+        "number": "2",
+        "status": "in",
+        "holder_id": null
+      }
+    },
+    "reservation": {
+      "r-a": {
+        "event": "Beaver day",
+        "starts": "2026-09-28",
+        "ends": "2026-10-03",
+        "items": [],
+        "generics": [
+          {
+            "item_id": "stoves",
+            "quantity": 1
+          }
+        ]
+      },
+      "r-b": {
+        "event": "Scout hike",
+        "starts": "2026-10-03",
+        "ends": "2026-10-05",
+        "items": [],
+        "generics": [
+          {
+            "item_id": "stoves",
+            "quantity": 1
+          }
+        ]
+      }
+    }
+  },
+  "draft": {
+    "event": "Cubs",
+    "starts": "2026-10-01",
+    "ends": "2026-10-05",
+    "items": [],
+    "generics": [
+      {
+        "item_id": "stoves",
+        "quantity": 1
+      }
+    ]
+  },
+  "conflicts": [
+    {
+      "id": "r-a",
+      "event": "Beaver day",
+      "detail": "3 × Camp stove, we have 2"
+    },
+    {
+      "id": "r-b",
+      "event": "Scout hike",
+      "detail": "3 × Camp stove, we have 2"
+    }
+  ]
+}

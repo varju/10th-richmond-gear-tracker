@@ -44,8 +44,9 @@ def conflicts(state: State, draft: Draft, exclude_id: str | None = None) -> list
     """Other reservations this one cannot share the dates with. One entry each.
 
     An item named in both is a clash. A generic is a clash when everything
-    reserved of it across the overlapping dates, by count or by name, is more
-    than we have unretired units (FR-RES-15).
+    reserved of it on any one day, by count or by name, is more than we have
+    unretired units (FR-RES-15). Only reservations out on a day that is short
+    are named, with the worst such day's count.
     """
     others = [r for r in views.reservations(state) if r["id"] != exclude_id and views.overlaps(r, draft)]
     found: dict[str, list[str]] = {}
@@ -60,8 +61,9 @@ def conflicts(state: State, draft: Draft, exclude_id: str | None = None) -> list
                 add(other, views.name_of(state, item_id))
 
     # Named units count once each, however many reservations name them; naming the same tent
-    # twice is the item clash above, not a count one.
-    involved = [draft, *others]
+    # twice is the item clash above, not a count one. Demand only rises on a start day, so the
+    # busiest day is the draft's first or another's first within it; every short day is one of them.
+    days = sorted({draft["starts"], *(max(r["starts"], draft["starts"]) for r in others)})
     for generic_id in _generic_ids_of(state, draft):
         owned = _owned(state, generic_id)
 
@@ -73,13 +75,22 @@ def conflicts(state: State, draft: Draft, exclude_id: str | None = None) -> list
                 i for i in views.named_items(state, r) if (views.item(state, i) or {}).get("parent_id") == generic_id
             ]
 
-        named = {item_id for r in involved for item_id in by_name(r)}
-        total = len(named) + sum(by_count(r) for r in involved)
-        if total > owned:
-            detail = f"{total} × {views.name_of(state, generic_id)}, we have {owned}"
-            for other in others:
-                if by_count(other) > 0 or by_name(other):
-                    add(other, detail)
+        peak = 0
+        short: dict[str, Draft] = {}
+        for day in days:
+            on_day = [r for r in others if r["starts"] <= day <= r["ends"]]
+            group = [draft, *on_day]
+            named = {item_id for r in group for item_id in by_name(r)}
+            total = len(named) + sum(by_count(r) for r in group)
+            if total > owned:
+                peak = max(peak, total)
+                for r in on_day:
+                    if by_count(r) > 0 or by_name(r):
+                        short[r["id"]] = r
+        detail = f"{peak} × {views.name_of(state, generic_id)}, we have {owned}"
+        for other in others:
+            if other["id"] in short:
+                add(other, detail)
 
     by_id = {r["id"]: r for r in others}
     return [

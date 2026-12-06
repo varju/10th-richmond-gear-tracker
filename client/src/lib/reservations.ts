@@ -120,8 +120,9 @@ function genericIdsOf(state: State, draft: ReservationInput): Set<string> {
 /**
  * Other reservations this one cannot share the dates with (FR-RES-05). An item
  * named in both is a clash. A generic is a clash when everything reserved of it
- * across the overlapping dates, by count or by name, is more than we have
- * unretired units (FR-RES-15). One entry per other reservation.
+ * on any one day, by count or by name, is more than we have unretired units
+ * (FR-RES-15). Only reservations out on a short day are named, with the worst day's count. One
+ * entry per other reservation.
  */
 export function conflicts(state: State, draft: ReservationInput, excludeId?: string): Conflict[] {
   const others = reservations(state).filter((r) => r.id !== excludeId && overlaps(r, draft));
@@ -135,22 +136,30 @@ export function conflicts(state: State, draft: ReservationInput, excludeId?: str
   }
 
   // Named units count once each, however many reservations name them; naming the same tent
-  // twice is the item clash above, not a count one.
-  const involved = [draft, ...others];
+  // twice is the item clash above, not a count one. Demand only rises on a start day, so the
+  // busiest day is the draft's first or another's first within it; every short day is one of them.
+  const days = [
+    ...new Set([draft.starts, ...others.map((r) => (r.starts > draft.starts ? r.starts : draft.starts))]),
+  ].sort();
   for (const genericId of genericIdsOf(state, draft)) {
     const owned = stockOf(state, genericId);
     const byCount = (r: ReservationInput) =>
       r.generics.filter((g) => g.item_id === genericId).reduce((n, g) => n + g.quantity, 0);
     const byName = (r: ReservationInput) =>
       namedItems(state, r).filter((id) => state.item?.[id]?.parent_id === genericId);
-    const named = new Set(involved.flatMap(byName));
-    const total = named.size + involved.reduce((n, r) => n + byCount(r), 0);
-    if (total > owned) {
-      const name = nameOf(state, genericId);
-      for (const other of others) {
-        if (byCount(other) > 0 || byName(other).length > 0) add(other, `${total} × ${name}, we have ${owned}`);
+    let peak = 0;
+    const short = new Set<string>();
+    for (const day of days) {
+      const onDay = others.filter((r) => r.starts <= day && day <= r.ends);
+      const group: ReservationInput[] = [draft, ...onDay];
+      const total = new Set(group.flatMap(byName)).size + group.reduce((n, r) => n + byCount(r), 0);
+      if (total > owned) {
+        peak = Math.max(peak, total);
+        for (const r of onDay) if (byCount(r) > 0 || byName(r).length > 0) short.add(r.id);
       }
     }
+    const name = nameOf(state, genericId);
+    for (const other of others) if (short.has(other.id)) add(other, `${peak} × ${name}, we have ${owned}`);
   }
 
   return [...found.entries()].map(([id, details]) => {

@@ -1,0 +1,52 @@
+{
+  "name": "units named on days that never meet do not add up (FR-RES-15)",
+  "state": {
+    "item": {
+      "stoves": {
+        "name": "Camp stove",
+        "generic": true
+      },
+      "s1": {
+        "parent_id": "stoves",
+        "number": "1",
+        "status": "in",
+        "holder_id": null
+      },
+      "s2": {
+        "parent_id": "stoves",
+        "number": "2",
+        "status": "in",
+        "holder_id": null
+      }
+    },
+    "reservation": {
+      "r-a": {
+        "event": "Beaver day",
+        "starts": "2026-10-01",
+        "ends": "2026-10-02",
+        "items": ["s1"],
+        "generics": []
+      },
+      "r-b": {
+        "event": "Scout hike",
+        "starts": "2026-10-04",
+        "ends": "2026-10-05",
+        "items": ["s2"],
+        "generics": []
+      }
+    }
+  },
+  "draft": {
+    "event": "Cubs",
+    "starts": "2026-10-01",
+    "ends": "2026-10-05",
+    "items": [],
+    "generics": [
+      {
+        "item_id": "stoves",
+        "quantity": 1
+      }
+    ]
+  },
+  "conflicts": []
+}
