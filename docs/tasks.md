@@ -104,8 +104,13 @@ Chore. The data is copied off-site only every two weeks, so losing the host lose
 shared cloud drive every night, and mails the maintainer if a run fails. Keep 30 daily copies and one per month. The
 copy tool and its sign-in already run on the host.
 
-Open questions: how a failure reaches the maintainer, and a tested restore. Host specifics stay out of this repository
-(see [deploy.md](deploy.md)).
+- `gear-backup` already writes the nightly snapshots; the host copies `backups/` and the photo store off-site.
+- After each upload the host tells the server, with where it sent it (a `gear-admin` command).
+- An Admin-only **Backups** screen shows when the last off-site copy landed and where, and sets who is mailed and after
+  how many hours without one (default 36). The assistant gets matching tools.
+- Needs requirements. The screen reaches iPhones, so add it to `docs/pending-ios.md`.
+
+Open question: a tested restore. Host specifics stay out of this repository (see [deploy.md](deploy.md)).
 
 ## Could
 
