@@ -115,6 +115,18 @@ test("a sighting saved before a merge counts for the survivor", async () => {
   expect(region("Not seen yet")).toHaveTextContent("Everything that belongs here has been seen.");
 });
 
+test("a sighting that fails to save shows a lasting error, not Seen", async () => {
+  await store.setMeta({ stock_check: { location_id: cold, seen: [], started_at: 1 } });
+  renderInShell(<StockCheck store={store} native />);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  (store as unknown as { db: IDBDatabase }).db.close();
+  await camera.scan("AAAAAAAAAA");
+  expect(await screen.findByRole("alert")).toHaveTextContent("Could not save that. Try again.");
+  expect(screen.queryByText("Seen · Tent 1")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Finish" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Could not save that. Try again.");
+});
+
 test("a code we know buzzes the phone; one we do not leaves it alone", async () => {
   const buzz = vi.fn();
   Object.defineProperty(navigator, "vibrate", { value: buzz, configurable: true });

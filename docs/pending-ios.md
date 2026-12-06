@@ -28,6 +28,7 @@ What the app does differently.
 - Stock check follows a sticker on a merged item to the item it was merged into.
 - Two stock-check sightings scanned close together are both kept.
 - A photo the server fails to send no longer hides the others on an item or ticket; the count says "could not load".
+- Stock check says so when a sighting fails to save, instead of showing "Seen".
 
 ## Chores
 

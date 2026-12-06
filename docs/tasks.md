@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A sighting that fails to save says nothing
-
-Stock check discards the promise from recording a sighting. If the write fails, the phone confirms the read and shows no
-error.
-
-**Considered:** catch the failure and show it where the sighting message goes.
-
-Code: [Sighting](../client/src/ui/StockCheck.tsx).
-
 ## CSV renames can duplicate unit numbers
 
 The import planner checks unit numbers for new rows but applies a change to an existing unit's number after checking

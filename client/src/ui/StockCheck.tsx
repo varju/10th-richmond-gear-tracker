@@ -125,6 +125,7 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [covered, setCovered] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const where = [state.location?.[check.location_id]?.name as string | undefined, check.sub_location]
     .filter(Boolean)
     .join(" / ");
@@ -145,8 +146,14 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
 
   /** A sighting, by scan or by tap: the item is here, and the walk moves on (FR-INV-19). */
   async function sighted(it: Item) {
-    await seen(store, it.id);
-    await store.addSighting(check.started_at, it.id);
+    try {
+      await seen(store, it.id);
+      await store.addSighting(check.started_at, it.id);
+    } catch (e) {
+      console.error(e);
+      return setSaveError("Could not save that. Try again.");
+    }
+    setSaveError(null);
     const home = homeLabel(state, it);
     const label = displayName(state, it);
     say(atHome(it, check) ? `Seen · ${label}` : `Misplaced · ${label} · ${home ? `home ${home}` : "no home"}`);
@@ -213,7 +220,14 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
         <p className="muted small">
           {where} · {here.length} in place
         </p>
-        <Lists store={store} check={check} misplaced={away} notSeen={left} onSeen={(it) => void sighted(it)} />
+        <Lists
+          store={store}
+          check={check}
+          misplaced={away}
+          notSeen={left}
+          saveError={saveError}
+          onSeen={(it) => void sighted(it)}
+        />
       </Page>
     );
   }
@@ -252,7 +266,14 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
           </p>
         )}
       </div>
-      <Lists store={store} check={check} misplaced={away} notSeen={left} onSeen={(it) => void sighted(it)} />
+      <Lists
+        store={store}
+        check={check}
+        misplaced={away}
+        notSeen={left}
+        saveError={saveError}
+        onSeen={(it) => void sighted(it)}
+      />
     </Page>
   );
 }
@@ -262,11 +283,12 @@ interface ListsProps {
   check: Check;
   misplaced: Item[];
   notSeen: Item[];
+  saveError: string | null;
   /** Tapped instead of scanned: no code on it, or the sticker is somewhere awkward. */
   onSeen: (it: Item) => void;
 }
 
-function Lists({ store, check, misplaced, notSeen, onSeen }: ListsProps) {
+function Lists({ store, check, misplaced, notSeen, saveError, onSeen }: ListsProps) {
   const state = store.state;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -353,9 +375,9 @@ function Lists({ store, check, misplaced, notSeen, onSeen }: ListsProps) {
             disabled={bulkBusy}
           />
         )}
-        {error && (
+        {(error ?? saveError) && (
           <p className="error" role="alert">
-            {error}
+            {error ?? saveError}
           </p>
         )}
       </section>
