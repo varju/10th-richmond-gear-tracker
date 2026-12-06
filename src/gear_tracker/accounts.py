@@ -574,13 +574,17 @@ def unlock_email(conn: sqlite3.Connection, email: str, now: int | None = None) -
 
 def _already_used(kind: str) -> ApiError:
     """A link that worked once already. The reason differs by kind, so the Join page can act on it:
-    an invite means the account exists (offer sign in); a reset has no self-service retry
-    (an Admin must issue another). Either way the link itself is not the problem, so this is
-    distinct from an expired or unknown link, which says nothing about why (FR-USR-12).
+    an invite means the account exists (offer sign in); a reset may have been spent by this
+    link or replaced by a later one, so it says to sign in with that password or ask an Admin.
+    Either way the link itself is not the problem, so this is distinct from an expired or unknown
+    link, which says nothing about why (FR-USR-12).
     """
     if kind == "invite":
         return InviteUsed("you already have an account; sign in instead")
-    return ResetUsed("this reset link has already been used; ask an Admin for a new one")
+    return ResetUsed(
+        "this reset link no longer works; sign in with a password you set from another link, "
+        "or ask an Admin for a new one"
+    )
 
 
 def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, client: Client | None = None) -> Session:

@@ -128,12 +128,12 @@ def test_a_spent_invite_says_the_account_already_exists(db, admin):
         join(db, token)
 
 
-def test_a_spent_reset_link_says_to_ask_an_admin(db, admin):
-    """There is no self-service retry for a reset, so the message says who to ask."""
+def test_a_spent_reset_link_says_to_sign_in_or_ask_an_admin(db, admin):
+    """The link may have been spent or replaced, so the message names both ways out."""
     user_id, _ = invite(db, admin)
     token = accounts.reset_link(db, admin, user_id, now=T0)
     join(db, token, password="new password")
-    with pytest.raises(ResetUsed, match="ask an Admin"):
+    with pytest.raises(ResetUsed, match=r"no longer works; sign in .* ask an Admin"):
         join(db, token, password="another password")
 
 

@@ -29,7 +29,7 @@ class InviteUsed(Unauthorized):
 
 
 class ResetUsed(Unauthorized):
-    """A reset link that already worked. There is no self-service retry; an Admin issues a new one."""
+    """A reset link that already worked, or was replaced by a later one. Sign in, or ask an Admin for a new link."""
 
     code = "reset_used"
 

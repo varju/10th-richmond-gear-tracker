@@ -19,6 +19,8 @@ What the app does differently.
 - A stack's missing count no longer drops when two phones return the same gear; only **Found** or **Write off** changes
   it; the phone fetches a fresh copy on update.
 - **Delete for good…** is replaced by "Cannot delete: return it first." while any of a stack, or an item, is out.
+- A reset link that no longer works says to sign in with the password from another link, or ask an Admin, and links to
+  **Sign in**.
 
 ## Chores
 

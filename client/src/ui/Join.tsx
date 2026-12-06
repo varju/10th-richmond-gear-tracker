@@ -137,7 +137,15 @@ export function Join({ store, api, onJoined, onSignOut, native = NATIVE }: Props
             </RouteLink>
           </>
         ) : blocked === "reset" ? (
-          <p role="alert">This reset link has already been used. Ask an Admin for a new one.</p>
+          <>
+            <p role="alert">
+              This reset link no longer works. If you set a password with another link, sign in with that one.
+              Otherwise, ask an Admin for a new link.
+            </p>
+            <RouteLink className="" to="/" replace>
+              Sign in
+            </RouteLink>
+          </>
         ) : (
           <>
             <p>

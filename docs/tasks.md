@@ -28,15 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A replaced reset link says it was used
-
-After one reset link is redeemed, opening another says it has already been used and to ask an Admin for a new one,
-though the new password works.
-
-**Considered:** say the link no longer works and to try signing in first. Changes the client, so it needs a release.
-
-Code: [Refusal](../src/gear_tracker/accounts.py), [Join page](../client/src/ui/Join.tsx).
-
 ## A refused photo disappears silently
 
 The client keeps the queued bytes as the only upload copy, but on a permanent HTTP refusal it logs to the console,
