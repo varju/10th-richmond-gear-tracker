@@ -17,6 +17,9 @@ export const CONFIRM_MS = 1500;
 /** How long a "Checked out · Tent 1" strip stays up. */
 export const MOVED_MS = 4000;
 
+/** The scanner's strip: long enough to tap it and open the item. */
+export const SCAN_MOVED_MS = 8000;
+
 export type MoveKind = "Checked out" | "Returned" | "Transferred" | "Sent home" | "Back from home";
 
 /** What a confirmation says: who the gear went home with, or came back from, when a name is given. */
@@ -26,15 +29,15 @@ export function movedText(kind: MoveKind, cleaner?: string): string {
 }
 
 /** A message that clears itself after `ms`. A newer message restarts the time. */
-export function useFlash(ms: number): [string | null, (message: string) => void, () => void] {
-  const [message, setMessage] = useState<string | null>(null);
+export function useFlash<T = string>(ms: number): [T | null, (message: T) => void, () => void] {
+  const [message, setMessage] = useState<T | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const clear = useCallback(() => {
     window.clearTimeout(timer.current);
     setMessage(null);
   }, []);
   const show = useCallback(
-    (m: string) => {
+    (m: T) => {
       window.clearTimeout(timer.current);
       setMessage(m);
       timer.current = window.setTimeout(() => setMessage(null), ms);

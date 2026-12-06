@@ -37,6 +37,7 @@ What the app does differently.
   your events, including ones you returned gear from today, then the oldest; pick someone under **Who** to put it
   against them.
 - **Unsent records** opens the item a record is about, offline too.
+- On the scanner, a move's confirmation stays up for 8 seconds; tap it to open the item, offline too.
 
 ## Chores
 

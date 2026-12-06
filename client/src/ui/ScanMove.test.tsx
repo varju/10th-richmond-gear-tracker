@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act as flush, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as act from "../lib/actions";
@@ -14,7 +14,7 @@ import { alice, carol, eventStrip, renderInShell, seedUsers } from "./moveTestKi
 import * as mv from "../lib/movement";
 import { reservations, todayIso } from "../lib/reservations";
 import { SESSION_MS } from "../lib/session";
-import { RESCAN_MS, Scan } from "./Scan";
+import { DIAG_PRESS_MS, RESCAN_MS, Scan } from "./Scan";
 
 // The movement session: a code on an item shows a card; one tap moves it.
 const bob = { id: "bob", name: "Bob", role: "user", active: true };
@@ -90,7 +90,7 @@ test("an assigned code shows the card; Check out moves at once, then the bar ask
   expect(screen.queryByRole("region", { name: "Which event" })).not.toBeInTheDocument();
   await user.click(within(card()).getByRole("button", { name: "Check out" }));
   // The first confirmation names no event (FR-OUT-44).
-  expect(await screen.findByText("Checked out · Tent 1")).toHaveAttribute("role", "status");
+  expect((await screen.findByText("Checked out · Tent 1")).closest(".confirmed")).toHaveAttribute("role", "status");
   expect(screen.queryByRole("region", { name: "Tent 1" })).not.toBeInTheDocument();
   expect(pending("checked_out").map((e) => e.payload)).toEqual([
     { holder_id: "alice", event: null, reservation_id: null },
@@ -126,8 +126,48 @@ test("the confirmation goes when the next card opens and does not return after S
   await camera.scan("CCCCCCCCCC");
   expect(screen.getByRole("region", { name: "Stove" })).toBeInTheDocument();
   expect(screen.queryByText(/^Checked out · Tent 1/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Checked out · Tent 1" })).not.toBeInTheDocument();
   await user.click(within(screen.getByRole("region", { name: "Stove" })).getByRole("button", { name: "Skip" }));
   expect(screen.queryByText(/^Checked out · Tent 1/)).not.toBeInTheDocument();
+});
+
+test("tapping the confirmation opens the item it names, with no network (FR-OUT-53)", async () => {
+  renderInShell(<Scan store={store} native />);
+  await camera.scan("AAAAAAAAAA");
+  await user.click(within(card()).getByRole("button", { name: "Check out" }));
+  await noEvent();
+  await user.click(await screen.findByRole("link", { name: "Checked out · Tent 1" }));
+  expect(location.pathname).toBe(`/items/${tent}`);
+});
+
+test("a confirmation for an item merged since opens the survivor (FR-OUT-53)", async () => {
+  const tent2 = await act.createItem(store, { name: "Tent 2" });
+  renderInShell(<Scan store={store} native />);
+  await camera.scan("AAAAAAAAAA");
+  await user.click(within(card()).getByRole("button", { name: "Check out" }));
+  await noEvent();
+  const link = await screen.findByRole("link", { name: "Checked out · Tent 1" });
+  await mv.checkIn(store, tent);
+  await act.mergeItem(store, tent, tent2);
+  await user.click(link);
+  expect(location.pathname).toBe(`/items/${tent2}`);
+});
+
+test("a long press on the confirmation does not show the scanner's state", async () => {
+  renderInShell(<Scan store={store} native />);
+  await camera.scan("AAAAAAAAAA");
+  await user.click(within(card()).getByRole("button", { name: "Check out" }));
+  await noEvent();
+  const link = await screen.findByRole("link", { name: "Checked out · Tent 1" });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    fireEvent.pointerDown(link);
+    await flush(() => vi.advanceTimersByTimeAsync(DIAG_PRESS_MS));
+    fireEvent.pointerUp(link);
+  } finally {
+    vi.useRealTimers();
+  }
+  expect(document.querySelector(".scan-diag")).toBeNull();
 });
 
 test("a bad code within the confirmation's time shows the warning over it (FR-OUT-53)", async () => {
@@ -174,7 +214,7 @@ test("a moved item is silent for three seconds, then the same code offers Return
   // A return never asks for the event.
   await user.click(within(card()).getByRole("button", { name: "Return" }));
   expect(screen.queryByRole("region", { name: "Which event" })).not.toBeInTheDocument();
-  expect(await screen.findByText("Returned · Tent 1")).toHaveAttribute("role", "status");
+  expect((await screen.findByText("Returned · Tent 1")).closest(".confirmed")).toHaveAttribute("role", "status");
   expect(pending("checked_in")).toHaveLength(1);
   expect(item(store.state, tent)).toMatchObject({
     status: "in",
@@ -207,7 +247,7 @@ test("someone else's gear offers Return and Take over with no default; Take over
   // Same phone, same session: the event was answered already, so Take over does not ask again.
   await user.click(take);
   expect(screen.queryByRole("region", { name: "Which event" })).not.toBeInTheDocument();
-  expect(await screen.findByText("Transferred · Tent 1")).toHaveAttribute("role", "status");
+  expect((await screen.findByText("Transferred · Tent 1")).closest(".confirmed")).toHaveAttribute("role", "status");
   expect(pending("checked_out")[1]!.payload).toEqual({
     holder_id: "carol",
     event: "Cub camp",
@@ -245,7 +285,7 @@ test("a problem typed at check-in raises a ticket after the move, without leavin
   await user.click(within(card()).getByRole("button", { name: "Report a problem" }));
   await user.type(screen.getByLabelText("Problem"), "zipper broken on the bag");
   await user.click(within(card()).getByRole("button", { name: "Return" }));
-  expect(await screen.findByText("Returned · Tent 1")).toHaveAttribute("role", "status");
+  expect((await screen.findByText("Returned · Tent 1")).closest(".confirmed")).toHaveAttribute("role", "status");
   expect(location.pathname).toBe("/scan");
 
   const [ticket] = pending("created").filter((e) => e.entity_type === "repair");
@@ -483,7 +523,10 @@ test("Transfer to… hands gear to another member; the history names both (FR-OU
   await user.type(within(picker).getByLabelText("Transfer to"), "bo");
   expect(within(picker).queryByRole("button", { name: "Carol" })).not.toBeInTheDocument();
   await user.click(within(picker).getByRole("button", { name: "Bob" }));
-  expect(await screen.findByText("Transferred to Bob · Tent 1")).toHaveAttribute("role", "status");
+  expect((await screen.findByText("Transferred to Bob · Tent 1")).closest(".confirmed")).toHaveAttribute(
+    "role",
+    "status",
+  );
   expect(screen.queryByRole("region", { name: "Which event" })).not.toBeInTheDocument();
   const handed = pending("checked_out").at(-1)!;
   expect(handed.actor_id).toBe("alice");
@@ -498,7 +541,10 @@ test("a problem can be saved without moving the item (FR-OUT-27)", async () => {
   await user.click(within(card()).getByRole("button", { name: "Report a problem" }));
   await user.type(screen.getByLabelText("Problem"), "dented pole");
   await user.click(within(card()).getByRole("button", { name: "Save without moving" }));
-  expect(await screen.findByText("Problem reported · Tent 1")).toHaveAttribute("role", "status");
+  expect((await screen.findByText("Problem reported · Tent 1")).closest(".confirmed")).toHaveAttribute(
+    "role",
+    "status",
+  );
   expect(screen.queryByRole("region", { name: "Tent 1" })).not.toBeInTheDocument();
   expect(
     pending("created")

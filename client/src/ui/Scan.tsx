@@ -26,13 +26,15 @@ import { useStore } from "../useStore";
 import { PoolActions } from "./ItemPage";
 import { EventStrip, EventSuggestions, typedEvents } from "./EventChoice";
 import { holdingLabel, statusLabel, userName } from "./labels";
-import { MOVED_MS, MoveActions, movedText, useFlash } from "./MoveActions";
+import { MoveActions, movedText, SCAN_MOVED_MS, useFlash } from "./MoveActions";
 import { LightButton, useLight } from "./Light";
 import { Page } from "./Page";
 import { WeighActions } from "./Weighing";
 import { RouteLink } from "./RouteLink";
 
 const FLASH_MS = 2000;
+
+type Confirmed = { text: string; item: string };
 /** The press that opens the diagnostics line. */
 export const DIAG_PRESS_MS = 800;
 const DIAG_EVERY_MS = 500;
@@ -65,7 +67,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const target = useRef<HTMLDivElement>(null);
   const [flash, say] = useFlash(FLASH_MS);
-  const [confirmed, confirm, clearConfirmed] = useFlash(MOVED_MS);
+  const [confirmed, confirm, clearConfirmed] = useFlash<Confirmed>(SCAN_MOVED_MS);
   // The read flash: green target, dimmed frame. It shows through the card opening, so a read is seen even where
   // the phone cannot buzz (iOS).
   const [read, flashRead] = useFlash(READ_MS);
@@ -246,7 +248,9 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
         )}
         {confirmed && !flash && (
           <p className="confirmed" role="status">
-            {confirmed}
+            <RouteLink className="" to={`/items/${resolveItem(store.state, confirmed.item)}`}>
+              {confirmed.text}
+            </RouteLink>
           </p>
         )}
         {card && isPool(card) && (
@@ -260,7 +264,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
               it={card}
               session={packing}
               onMoved={(message, kind) => {
-                confirm(kind === "out" ? withEvent(message) : message);
+                confirm({ text: kind === "out" ? withEvent(message) : message, item: card.id });
                 showCard(null);
                 moved.current.set(card.id, Date.now());
                 // A count taken during a reservation session grows its line (FR-RES-07).
@@ -290,7 +294,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
                 const text = `${
                   to ? `Transferred to ${userName(store.state, to)}` : movedText(kind, cleaner)
                 } · ${displayName(store.state, card)}`;
-                confirm(kind === "Checked out" ? withEvent(text) : text);
+                confirm({ text: kind === "Checked out" ? withEvent(text) : text, item: card.id });
                 showCard(null);
                 moved.current.set(card.id, Date.now());
                 // An extra taken during a reservation session joins its gear list (FR-RES-07).
@@ -300,7 +304,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
               }}
               whenIdle={<WeighActions store={store} it={card} />}
               onSaved={(message) => {
-                confirm(`${message} · ${displayName(store.state, card)}`);
+                confirm({ text: `${message} · ${displayName(store.state, card)}`, item: card.id });
                 showCard(null);
                 // The camera is still on the sticker; the card must not open again at once.
                 moved.current.set(card.id, Date.now());
@@ -317,7 +321,7 @@ export function Scan({ store, native = NATIVE }: { store: Store; native?: boolea
           booked={booked}
           onMoved={(id, name) => {
             moved.current.set(id, Date.now());
-            confirm(`Checked out · ${name}`);
+            confirm({ text: `Checked out · ${name}`, item: id });
           }}
           onOut={showCard}
         />
@@ -579,7 +583,7 @@ export function diagText(state: Record<string, unknown>, prefix = ""): string {
 
 /**
  * A hidden line of scanner state over the viewfinder, for a screenshot when the scanner stops reading. A long press
- * on the viewfinder, not on the card, shows or hides it. `read` is polled while it shows.
+ * on the viewfinder, not on the card or the confirmation, shows or hides it. `read` is polled while it shows.
  */
 function useDiagnostics(read: () => Promise<string>) {
   const [shown, setShown] = useState(false);
@@ -619,7 +623,7 @@ function useDiagnostics(read: () => Promise<string>) {
     text: shown ? text : null,
     press: {
       onPointerDown: (e: PointerEvent<HTMLElement>) => {
-        if ((e.target as Element).closest(".move-card")) return;
+        if ((e.target as Element).closest(".move-card, .confirmed")) return;
         cancel();
         start.current = { x: e.clientX, y: e.clientY };
         timer.current = setTimeout(() => setShown((s) => !s), DIAG_PRESS_MS);

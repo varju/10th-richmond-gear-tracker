@@ -63,20 +63,6 @@ saves with no warning.
 
 Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
 
-### Keep the last scanned item in reach
-
-Feature. On the scanner, the confirmation after a move ("Checked out · Tent 1") goes after 4 seconds and cannot be
-tapped.
-
-- Keep it up for 8 seconds on the scanner. The item page stays at 4.
-- Tapping it opens that item's view. This includes a check-out ticked off a reservation's list. It must work with no
-  network.
-- The next card opening still clears it.
-- Reword FR-OUT-53, and update the guide if it describes the confirmation. This reaches iPhones, so add it to
-  `docs/pending-ios.md`.
-
-Code: [`Scan`](../client/src/ui/Scan.tsx), `MOVED_MS` in [`MoveActions`](../client/src/ui/MoveActions.tsx).
-
 ### One search screen for Home and All items
 
 Feature. Searching from Home gives results that differ slightly from **All items**, and has no filters. Both should be

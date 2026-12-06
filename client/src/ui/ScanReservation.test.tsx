@@ -187,7 +187,7 @@ test("a unit that overflows a full generic line raises the line instead (FR-RES-
 test("gear with no sticker is ticked off from the list itself (FR-OUT-02)", async () => {
   renderInShell(<Scan store={store} native />);
   await user.click(within(remaining()).getByRole("button", { name: /Tarp/ }));
-  expect(await screen.findByText(/^Checked out · Tarp/)).toHaveAttribute("role", "status");
+  expect((await screen.findByText(/^Checked out · Tarp/)).closest(".confirmed")).toHaveAttribute("role", "status");
   expect(item(store.state, tarp)).toMatchObject({
     status: "out",
     movement: expect.objectContaining({ event: "Fall Camp" }),
@@ -195,10 +195,27 @@ test("gear with no sticker is ticked off from the list itself (FR-OUT-02)", asyn
   expect(rows().map((b) => b.textContent)).toEqual(["4-person tent #1Cold locker"]);
 });
 
+test("a line ticked off the list opens its item from the confirmation (FR-OUT-53)", async () => {
+  renderInShell(<Scan store={store} native />);
+  await user.click(within(remaining()).getByRole("button", { name: /Tarp/ }));
+  await user.click(await screen.findByRole("link", { name: /^Checked out · Tarp/ }));
+  expect(location.pathname).toBe(`/items/${tarp}`);
+});
+
+test("a unit ticked off the list opens the unit, not its generic (FR-OUT-53)", async () => {
+  renderInShell(<Scan store={store} native />);
+  await user.click(within(remaining()).getByRole("button", { name: /4-person tent #1/ }));
+  await user.click(await screen.findByRole("link", { name: /^Checked out · 4-person tent #1/ }));
+  expect(location.pathname).toBe(`/items/${tent}`);
+});
+
 test("checking an item off the list silences its bound code", async () => {
   renderInShell(<Scan store={store} native />);
   await user.click(within(remaining()).getByRole("button", { name: /4-person tent #1/ }));
-  expect(await screen.findByText(/^Checked out · 4-person tent #1/)).toHaveAttribute("role", "status");
+  expect((await screen.findByText(/^Checked out · 4-person tent #1/)).closest(".confirmed")).toHaveAttribute(
+    "role",
+    "status",
+  );
   await camera.scan("AAAAAAAAAA");
   expect(screen.queryByRole("region", { name: "4-person tent #1" })).not.toBeInTheDocument();
 });

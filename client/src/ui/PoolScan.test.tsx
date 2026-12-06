@@ -78,6 +78,18 @@ test("a pool's first check-out of a session opens the count field at 1, moves, t
   expect(screen.getByText("Event: Cub camp")).toBeInTheDocument();
 });
 
+test("a pool's confirmation opens the pool (FR-OUT-53)", async () => {
+  renderInShell(<Scan store={store} native />);
+  await camera.scan("AAAAAAAAAA");
+  await waitFor(() => expect(card()).toBeInTheDocument());
+  await user.click(within(card()).getByRole("button", { name: "Check out" }));
+  await within(card()).findByLabelText("How many");
+  await user.click(within(card()).getByRole("button", { name: "Check out" }));
+  await user.click(within(await eventStrip()).getByRole("button", { name: "No event" }));
+  await user.click(await screen.findByRole("link", { name: /^Checked out 1 · Bowls/ }));
+  expect(location.pathname).toBe(`/items/${bowls}`);
+});
+
 test("scanning a pool's code takes the whole stack with All (FR-OUT-42)", async () => {
   renderInShell(<Scan store={store} native />);
   await camera.scan("AAAAAAAAAA");

@@ -1035,6 +1035,26 @@ main:has(> .viewfinder) > .event-choice {
   margin: 0;
 }
 
+/* The whole strip opens the item it names. */
+.viewfinder .confirmed > :is(a, button) {
+  display: inline;
+  width: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.viewfinder .confirmed > :is(a, button)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 /* Notes and history on the item page. */
 .notes,
 .history {
