@@ -63,7 +63,7 @@ App Store; TestFlight-only tags stay local.
 ## Tasks
 
 `docs/tasks.md` is a shrinking list, not a changelog. Delete a task when its work is committed. Git is the record of
-what was done.
+what was done. A new task goes into its priority band and starts with its type; the file's header says how.
 
 ## Testing
 

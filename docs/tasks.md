@@ -5,12 +5,64 @@ What is next. See [architecture.md](architecture.md) for how it is built, and [s
 **Delete tasks from this file as they are committed.** This file shrinks to nothing. It is not a changelog; git is the
 changelog.
 
+Tasks sit in priority bands, most urgent first:
+
+- **Must:** a Scouter gets wrong data or is blocked, and it is likely to happen.
+- **Should:** worth doing soon.
+- **Could:** worth doing when there is time.
+- **Won't:** accepted as a limitation. Says why.
+
+Each task's text starts with its type: Bug, Feature or Chore. Sort a new task into its band when it is added.
+
 ---
 
-## Scanner stops reading with the camera live
+## Must
 
-Once in the iPhone app, the scan screen showed a live picture but read no codes. Home, then Scan again, fixed it. What
-came before is not known; no way to reproduce it yet.
+### Item edits send and report untouched fields
+
+Bug. The **Edit item** form keeps the draft from when editing began and submits every field. `updateItem` compares that
+draft with current synced state, so if another device changes the shelf while this person edits only the description,
+the older shelf value is sent as a new edit.
+
+Leaving the form with no changes can also ask about unsaved changes once the screen has updated. It compares
+`category_ids` and the weight fields by reference, and `categoriesOf` returns a new array each time.
+
+**Considered:** compare the draft by value against its original form values, and submit only the fields the person
+changed.
+
+Code: [`EditItem`](../client/src/ui/ItemPage.tsx), [event generation](../client/src/lib/actions.ts).
+
+### Past events offer gear from newer events
+
+Bug. A past event's page offers **It's with us** and **Link other gear that is out** for gear that is out under a newer
+event. It should not suggest this. Seen when the same gear was checked out again for an upcoming event.
+
+- On a past event, offer neither for gear out under a newer event.
+- The **Not returned** filter then hides those lines.
+- Cover counted stacks too.
+- Reword FR-RES-17, and update the guide if it describes linking. This reaches iPhones, so add it to
+  `docs/pending-ios.md`.
+
+**Considered:** treat gear as newer when its check-out is dated after the event's last day. This covers gear out under a
+later event or under none.
+
+Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`outElsewhere`](../client/src/lib/reservations.ts).
+
+### Return a counted stack without picking whose it was
+
+Feature. Camp use passes gear around, and one person returns it for everyone. The return form makes them pick each
+holder and starts on themselves, so gear gets filed under the wrong person.
+
+**Considered:** none yet.
+
+Code: [Return form](../client/src/ui/ItemPage.tsx), [Pool return](../client/src/lib/movement.ts).
+
+## Should
+
+### Scanner stops reading with the camera live
+
+Bug. Once in the iPhone app, the scan screen showed a live picture but read no codes. Home, then Scan again, fixed it.
+What came before is not known; no way to reproduce it yet.
 
 The app scans natively (`ios/App/App/ScannerPlugin.swift`), so the web scanner's suspects do not apply. A code read
 found no clear cause. Suspects, most likely first:
@@ -28,21 +80,10 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Native printing hides errors
+### Two tabs pulling at once
 
-The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion
-handler's error. The React page already displays a rejected print promise, but the native side resolves even when the
-print job reports an error. A synchronous refusal also has no explicit path to settle the call.
-
-**Considered:** reject failed presentation and completion errors, while treating ordinary cancellation as dismissal.
-
-Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
-[error UI](../client/src/ui/Users.tsx).
-
-## Two tabs pulling at once
-
-Tabs on one device share the database, but each holds its own copy of the cursor, snapshot and events. If two pull or
-bootstrap at the same time, one can delete rows the other just pulled, fold an old event into the snapshot twice, or
+Bug. Tabs on one device share the database, but each holds its own copy of the cursor, snapshot and events. If two pull
+or bootstrap at the same time, one can delete rows the other just pulled, fold an old event into the snapshot twice, or
 pair a snapshot with the wrong event set. A slower empty response can also rewind the stored cursor; applying one
 rewound it from 2 to 0. Web only: the iPhone app has one web view.
 
@@ -52,51 +93,19 @@ small.
 
 Code: [`receive`, `bootstrap` and `trim`](../client/src/lib/store.ts), [request cursor](../client/src/lib/sync.ts).
 
-## Item edits send and report untouched fields
+### An event can reserve more than we own
 
-The **Edit item** form keeps the draft from when editing began and submits every field. `updateItem` compares that draft
-with current synced state, so if another device changes the shelf while this person edits only the description, the
-older shelf value is sent as a new edit.
+Bug. A shortage is reported only against other bookings, so a single event asking for more of a generic than we own
+saves with no warning.
 
-Leaving the form with no changes can also ask about unsaved changes once the screen has updated. It compares
-`category_ids` and the weight fields by reference, and `categoriesOf` returns a new array each time.
+**Considered:** refuse or warn when the draft alone needs more than are owned, on both sides.
 
-**Considered:** compare the draft by value against its original form values, and submit only the fields the person
-changed.
+Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
 
-Code: [`EditItem`](../client/src/ui/ItemPage.tsx), [event generation](../client/src/lib/actions.ts).
+### Open an item from an unsent record
 
-## Folds stay shut across some searches
-
-A fold shut during one search stays shut in a different search that starts with the same letter. `useFolds` compares
-each query with the one that started the run, often a single letter.
-
-**Considered:** compare with the query in force when the fold was set, or with the previous query.
-
-Code: [`useFolds`](../client/src/ui/folds.ts).
-
-**Deferred because:** low priority; the fold only needs reopening.
-
-## Tidy the desk inventory's filter bar
-
-The desk **Inventory** screen opens with six labelled boxes reading "Any", two checkboxes, two buttons and a row count
-before any gear shows.
-
-**Considered:**
-
-- The filters do not line up with the columns below, and two match no column (Shelf; Needs, where the table says Flags).
-- Filters as part of the column headers, or the rarer ones (Shelf, Needs, Show retired) under one **More filters**, with
-  set filters shown as removable chips.
-- "188 rows" could say items, and sit with the table rather than above its header.
-- **New item** and **Scan** float on the checkbox row; they could join the header or the actions.
-- Files: `ItemTable.tsx`, `Filters.tsx`.
-
-**Deferred because:** wants a design review first. Not urgent.
-
-## Open an item from an unsent record
-
-The rows on **Unsent records** are plain text. Offline, someone checking their queue should be able to tap a record and
-get to that item's view.
+Feature. The rows on **Unsent records** are plain text. Offline, someone checking their queue should be able to tap a
+record and get to that item's view.
 
 - Link each row with a known item to `/items/{id}`. The `item` that [`entries`](../client/src/lib/audit.ts) already
   returns covers items, tickets, found reports, codes and gear-list changes.
@@ -107,9 +116,10 @@ get to that item's view.
 
 Code: [`SettingsUnsent`](../client/src/ui/SettingsUnsent.tsx).
 
-## Keep the last scanned item in reach
+### Keep the last scanned item in reach
 
-On the scanner, the confirmation after a move ("Checked out · Tent 1") goes after 4 seconds and cannot be tapped.
+Feature. On the scanner, the confirmation after a move ("Checked out · Tent 1") goes after 4 seconds and cannot be
+tapped.
 
 - Keep it up for 8 seconds on the scanner. The item page stays at 4.
 - Tapping it opens that item's view. This includes a check-out ticked off a reservation's list. It must work with no
@@ -120,23 +130,10 @@ On the scanner, the confirmation after a move ("Checked out · Tent 1") goes aft
 
 Code: [`Scan`](../client/src/ui/Scan.tsx), `MOVED_MS` in [`MoveActions`](../client/src/ui/MoveActions.tsx).
 
-## Reload the audit log when back online
+### One search screen for Home and All items
 
-Offline, **Audit log** says it needs a connection and stays that way after the signal returns, until a filter changes or
-the screen is reopened.
-
-- While the screen is showing that error, load again when the device comes back online, keeping the filters.
-- The browser's `online` event can fire before the server is reachable, or not at all if only the server was down. Also
-  retry when a sync succeeds.
-- A failed **Show more** retries that page and keeps the rows already shown.
-- Add a requirement beside FR-USR-24. This reaches iPhones, so add it to `docs/pending-ios.md`.
-
-Code: [`Audit`](../client/src/ui/Audit.tsx).
-
-## One search screen for Home and All items
-
-Searching from Home gives results that differ slightly from **All items**, and has no filters. Both should be the same
-search.
+Feature. Searching from Home gives results that differ slightly from **All items**, and has no filters. Both should be
+the same search.
 
 - Once there is text in Home's search box, show what **All items** shows: the count, the filters and the list, including
   its rules for opening units.
@@ -153,26 +150,123 @@ search.
 Code: [`Home`](../client/src/ui/Home.tsx), [`Inventory`](../client/src/ui/Inventory.tsx),
 [`Filters`](../client/src/ui/Filters.tsx).
 
-## Past events offer gear from newer events
+### A clash names the peak count, not each booking's own
 
-A past event's page offers **It's with us** and **Link other gear that is out** for gear that is out under a newer
-event. It should not suggest this. Seen when the same gear was checked out again for an upcoming event.
+Bug. A booking named in a clash shows the busiest short day's total, even when its own days are short by less. The
+leader is told the wrong amount to give up.
 
-- On a past event, offer neither for gear out under a newer event.
-- The **Not returned** filter then hides those lines.
-- Cover counted stacks too.
-- Reword FR-RES-17, and update the guide if it describes linking. This reaches iPhones, so add it to
-  `docs/pending-ios.md`.
+**Considered:** keep each booking's worst daily total and show that.
 
-**Considered:** treat gear as newer when its check-out is dated after the event's last day. This covers gear out under a
-later event or under none.
+Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
 
-Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`outElsewhere`](../client/src/lib/reservations.ts).
+### Find late sticker changes stored before the fix
 
-## Send iPads to the app
+Chore. Binds and releases accepted before the late-bind check may sit in the log out of order. Replay can then show a
+code released though the phone was told its bind worked.
 
-Once the App Store has an iPad build, offer it to iPads as to iPhones (NFR-DEP-12). Not before: an iPad sent to the
-iPhone-only build loses the Add to Home Screen hint.
+**Considered:** a one-off query on production for a bind or release whose `received_at` order differs from its replay
+order on the same code; fix any hits by hand.
+
+Code: [Binding rules](../src/gear_tracker/sync.py).
+
+### Client tests flake under load
+
+Chore. `make check` failed once each on `Scan.test.tsx` ("with ?for= a second code read right after the first is not
+bound") and `Weighing.test.tsx`; both passed on rerun. Neither is one of the two known timing flakes.
+
+**Considered:** none yet.
+
+### Upgrade Capacitor to 9
+
+Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
+`core` and `ios`. Changes the iPhone app, so it needs an App Store release.
+
+## Could
+
+### A device ID can pass for the assistant's
+
+Bug. `_check_device` refuses only `server`. A sign-in or join with a device ID starting `mcp-` gets a session the
+assistant endpoint accepts as its own, so the server numbers that device's events and the app lists it as an assistant.
+
+**Considered:** refuse the assistant prefix in `_check_device` too.
+
+Code: [`_check_device`](../src/gear_tracker/accounts.py), [assistant sessions](../src/gear_tracker/assistant.py).
+
+### A late check-out can deepen an existing clash
+
+Bug. Moving an event's end date out at check-out is refused only when a new booking would clash. A booking that already
+clashes can end up shorter on the added days, and the date still moves.
+
+**Considered:** compare each clash's detail as well as its id.
+
+Code: [`extendToToday`](../client/src/lib/reservations.ts), [assistant check-out](../src/gear_tracker/assistant.py).
+
+### A calendar event with two repeat rules keeps one instance
+
+Bug. icalendar returns a list when an event has more than one `RRULE`, and `_rule_text` cannot read it, so the event
+falls back to its first occurrence.
+
+**Considered:** build an `rruleset` with one rule per entry.
+
+Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+### The server's ticket-close event takes wall-clock time
+
+Bug. `_close_deleted_ticket` calls `events.append_server` without the push's `now`, so the close is stamped with the
+real clock.
+
+**Considered:** pass `now` through.
+
+Code: [Server push](../src/gear_tracker/sync.py).
+
+### Native printing hides errors
+
+Bug. The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion
+handler's error. The React page already displays a rejected print promise, but the native side resolves even when the
+print job reports an error. A synchronous refusal also has no explicit path to settle the call.
+
+**Considered:** reject failed presentation and completion errors, while treating ordinary cancellation as dismissal.
+
+Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
+[error UI](../client/src/ui/Users.tsx).
+
+### Reload the audit log when back online
+
+Bug. Offline, **Audit log** says it needs a connection and stays that way after the signal returns, until a filter
+changes or the screen is reopened.
+
+- While the screen is showing that error, load again when the device comes back online, keeping the filters.
+- The browser's `online` event can fire before the server is reachable, or not at all if only the server was down. Also
+  retry when a sync succeeds.
+- A failed **Show more** retries that page and keeps the rows already shown.
+- Add a requirement beside FR-USR-24. This reaches iPhones, so add it to `docs/pending-ios.md`.
+
+Code: [`Audit`](../client/src/ui/Audit.tsx).
+
+### Folds stay shut across some searches
+
+Bug. A fold shut during one search stays shut in a different search that starts with the same letter. `useFolds`
+compares each query with the one that started the run, often a single letter.
+
+**Considered:** compare with the query in force when the fold was set, or with the previous query.
+
+Code: [`useFolds`](../client/src/ui/folds.ts).
+
+**Deferred because:** low priority; the fold only needs reopening.
+
+### Turn unused units into a counted stack
+
+Feature. A name saved with labelled units can become a counted stack only once every unit is gone, which takes an Admin
+deleting them one by one. Nothing on the page says why **Make this a counted stack…** is missing.
+
+**Considered:** offer it when every unit is untouched (checked in, with no code, history, tickets, notes or photos). The
+count defaults to the number of units, the units drop off the lists, and anyone may do it. Otherwise the page says what
+blocks it. Needs FR-INV-40 reworded, the `make_pool` tool and the guide.
+
+### Send iPads to the app
+
+Feature. Once the App Store has an iPad build, offer it to iPads as to iPhones (NFR-DEP-12). Not before: an iPad sent to
+the iPhone-only build loses the Add to Home Screen hint.
 
 - `client/src/lib/install.ts`: `isIos()` also matches iPadOS Safari, which reports `Macintosh` with
   `maxTouchPoints > 1`. Replace `isIphone()` with one that is true for iPhone and iPad, not iPod.
@@ -182,18 +276,25 @@ iPhone-only build loses the Add to Home Screen hint.
   `SettingsGroup.tsx` help text, `docs/deploy.md` and the `iphone_app_url` comment in `inventory.ts`. Fix the
   `iPhone app` regex in the finder test in `App.test.tsx`. Keep the field name.
 
-## Canoe trailer as storage
+### Tidy the desk inventory's filter bar
 
-A canoe trailer is both storage and an item that can be checked out. Today its contents still show as in at the yard
-when the trailer is out.
+Feature. The desk **Inventory** screen opens with six labelled boxes reading "Any", two checkboxes, two buttons and a
+row count before any gear shows.
 
-**Considered:** nothing yet beyond the question.
+**Considered:**
 
-**Deferred because:** wait until the group has used pools for PFD bags.
+- The filters do not line up with the columns below, and two match no column (Shelf; Needs, where the table says Flags).
+- Filters as part of the column headers, or the rarer ones (Shelf, Needs, Show retired) under one **More filters**, with
+  set filters shown as removable chips.
+- "188 rows" could say items, and sit with the table rather than above its header.
+- **New item** and **Scan** float on the checkbox row; they could join the header or the actions.
+- Files: `ItemTable.tsx`, `Filters.tsx`.
 
-## QR code when adding a unit
+**Deferred because:** wants a design review first. Not urgent.
 
-Offer to put a QR code on a new unit straight away. It is the likely next step and seems to cost too many taps.
+### QR code when adding a unit
+
+Feature. Offer to put a QR code on a new unit straight away. It is the likely next step and seems to cost too many taps.
 
 **Considered:**
 
@@ -205,9 +306,10 @@ Offer to put a QR code on a new unit straight away. It is the likely next step a
 
 **Deferred because:** waiting on more user testing.
 
-## Compare with a past event
+### Compare with a past event
 
-"What did I miss compared to event X?" Compare what is out for this event with a past one, to spot forgotten gear.
+Feature. "What did I miss compared to event X?" Compare what is out for this event with a past one, to spot forgotten
+gear.
 
 **Considered:**
 
@@ -218,17 +320,9 @@ Offer to put a QR code on a new unit straight away. It is the likely next step a
 
 **Deferred because:** not given.
 
-## Check-out order on an event's gear list
+### Fewer buttons for beginners
 
-Offer check-out order as a sort option on an event's gear list, which is now alphabetical.
-
-**Considered:** a **Sort** switch on the event page, Name or Checked out, remembered per phone.
-
-**Deferred because:** wait until someone asks for it.
-
-## Fewer buttons for beginners
-
-Some Scouters only want to check gear in and out, and do not need the gear-management actions.
+Feature. Some Scouters only want to check gear in and out, and do not need the gear-management actions.
 
 **Considered:**
 
@@ -251,142 +345,73 @@ When analyzing data, note that the admin is a power user, and isn't representati
 
 **Deferred because:** the log says little about Users yet. Watch two or three Scouters (step 3) before tidying.
 
-## Better use of photos
+### Better use of photos
 
-Show a photo during check-out to confirm the right item, and use a lone photo as the item's thumbnail.
+Feature. Show a photo during check-out to confirm the right item, and use a lone photo as the item's thumbnail.
 
 **Considered:** the offline copy carries one small thumbnail per item (the first photo unless one is picked; a unit
 falls back to its generic's), shown on the scan card, the item page and the list. Needs FR-INV-11 reworded.
 
 **Deferred because:** photos are online only (FR-INV-11), so a photo at check-out in a locker would mostly fail to load.
 
-## Turn unused units into a counted stack
+### Canoe trailer as storage
 
-A name saved with labelled units can become a counted stack only once every unit is gone, which takes an Admin deleting
-them one by one. Nothing on the page says why **Make this a counted stack…** is missing.
+Feature. A canoe trailer is both storage and an item that can be checked out. Today its contents still show as in at the
+yard when the trailer is out.
 
-**Considered:** offer it when every unit is untouched (checked in, with no code, history, tickets, notes or photos). The
-count defaults to the number of units, the units drop off the lists, and anyone may do it. Otherwise the page says what
-blocks it. Needs FR-INV-40 reworded, the `make_pool` tool and the guide.
+**Considered:** nothing yet beyond the question.
 
-## Drop the workbox-build glob override
+**Deferred because:** wait until the group has used pools for PFD bags.
 
-`client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build depends
-on glob 14 or later.
+### Drop the workbox-build glob override
 
-## Upgrade @testing-library/jest-dom to 8
+Chore. `client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build
+depends on glob 14 or later.
 
-Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
+### Upgrade @testing-library/jest-dom to 8
 
-## Upgrade Capacitor to 9
+Chore. Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
 
-Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`, `core`
-and `ios`. Changes the iPhone app, so it needs an App Store release.
+## Won't
 
-## Assistant mail can go out before its transaction commits
+### A busy database can leave a half-made join
 
-`assistant._push` wraps `sync.push`, so `_notify` runs before the outer `COMMIT`. A failed `COMMIT` leaves mail about a
-rolled-back ticket.
-
-**Considered:** none yet.
-
-Code: [Assistant push](../src/gear_tracker/assistant.py), [Server push](../src/gear_tracker/sync.py).
-
-## The server's ticket-close event takes wall-clock time
-
-`_close_deleted_ticket` calls `events.append_server` without the push's `now`, so the close is stamped with the real
-clock.
-
-**Considered:** pass `now` through.
-
-Code: [Server push](../src/gear_tracker/sync.py).
-
-## Return a counted stack without picking whose it was
-
-Camp use passes gear around, and one person returns it for everyone. The return form makes them pick each holder and
-starts on themselves, so gear gets filed under the wrong person.
-
-**Considered:** none yet.
-
-Code: [Return form](../client/src/ui/ItemPage.tsx), [Pool return](../client/src/lib/movement.ts).
-
-## A photo resend is accepted without checking who sent it
-
-`photos.already()` treats a stored `photo_added` with the same id and entity as a retry, without comparing its device
-with the uploader's. A device that sends another device's photo id is told it was saved, though only the first file is
-kept.
-
-**Considered:** refuse a stored id from another device, as push does.
-
-Code: [Photo upload](../src/gear_tracker/photos.py).
-
-## Find late sticker changes stored before the fix
-
-Binds and releases accepted before the late-bind check may sit in the log out of order. Replay can then show a code
-released though the phone was told its bind worked.
-
-**Considered:** a one-off query on production for a bind or release whose `received_at` order differs from its replay
-order on the same code; fix any hits by hand.
-
-Code: [Binding rules](../src/gear_tracker/sync.py).
-
-## Client tests flake under load
-
-`make check` failed once each on `Scan.test.tsx` ("with ?for= a second code read right after the first is not bound")
-and `Weighing.test.tsx`; both passed on rerun. Neither is one of the two known timing flakes.
-
-**Considered:** none yet.
-
-## A busy database can leave a half-made join
-
-`join` saves the account, its `created` event, the password and the session as separate statements. A busy database
+Bug. `join` saves the account, its `created` event, the password and the session as separate statements. A busy database
 after the account is saved leaves no password and no mail, and a retry says the account exists.
 
 **Considered:** do the writes after hashing in one transaction, as `redeem` does, and send the mail after the commit.
 
 Code: [`join`](../src/gear_tracker/accounts.py).
 
-## A device ID can pass for the assistant's
+**Won't because:** needs a busy database at the moment someone joins.
 
-`_check_device` refuses only `server`. A sign-in or join with a device ID starting `mcp-` gets a session the assistant
-endpoint accepts as its own, so the server numbers that device's events and the app lists it as an assistant.
+### Assistant mail can go out before its transaction commits
 
-**Considered:** refuse the assistant prefix in `_check_device` too.
+Bug. `assistant._push` wraps `sync.push`, so `_notify` runs before the outer `COMMIT`. A failed `COMMIT` leaves mail
+about a rolled-back ticket.
 
-Code: [`_check_device`](../src/gear_tracker/accounts.py), [assistant sessions](../src/gear_tracker/assistant.py).
+**Considered:** none yet.
 
-## A calendar event with two repeat rules keeps one instance
+Code: [Assistant push](../src/gear_tracker/assistant.py), [Server push](../src/gear_tracker/sync.py).
 
-icalendar returns a list when an event has more than one `RRULE`, and `_rule_text` cannot read it, so the event falls
-back to its first occurrence.
+**Won't because:** needs a failed commit; the harm is one stray email.
 
-**Considered:** build an `rruleset` with one rule per entry.
+### A photo resend is accepted without checking who sent it
 
-Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+Bug. `photos.already()` treats a stored `photo_added` with the same id and entity as a retry, without comparing its
+device with the uploader's. A device that sends another device's photo id is told it was saved, though only the first
+file is kept.
 
-## A clash names the peak count, not each booking's own
+**Considered:** refuse a stored id from another device, as push does.
 
-A booking named in a clash shows the busiest short day's total, even when its own days are short by less. The leader is
-told the wrong amount to give up.
+Code: [Photo upload](../src/gear_tracker/photos.py).
 
-**Considered:** keep each booking's worst daily total and show that.
+**Won't because:** only a faulty or hand-made client sends another device's photo id.
 
-Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
+### Check-out order on an event's gear list
 
-## A late check-out can deepen an existing clash
+Feature. Offer check-out order as a sort option on an event's gear list, which is now alphabetical.
 
-Moving an event's end date out at check-out is refused only when a new booking would clash. A booking that already
-clashes can end up shorter on the added days, and the date still moves.
+**Considered:** a **Sort** switch on the event page, Name or Checked out, remembered per phone.
 
-**Considered:** compare each clash's detail as well as its id.
-
-Code: [`extendToToday`](../client/src/lib/reservations.ts), [assistant check-out](../src/gear_tracker/assistant.py).
-
-## An event can reserve more than we own
-
-A shortage is reported only against other bookings, so a single event asking for more of a generic than we own saves
-with no warning.
-
-**Considered:** refuse or warn when the draft alone needs more than are owned, on both sides.
-
-Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
+**Deferred because:** wait until someone asks for it.
