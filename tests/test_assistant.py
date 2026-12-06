@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import datetime
 import email
 import json
 import shutil
@@ -28,7 +29,7 @@ from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 
-from gear_tracker import accounts, assistant, derived, events, notify, views
+from gear_tracker import accounts, assistant, derived, events, localtime, notify, views
 from gear_tracker.app import create_app
 from gear_tracker.db import connect, open_db
 from gear_tracker.errors import ApiError, BadRequest, Conflict, Forbidden, NotFound, Unavailable
@@ -2276,6 +2277,95 @@ def test_a_pool_comes_back_from_someone_else(db_path, tools, pool_id, bob):
     assert assistant.get_item(pool_id)["out"][0]["count"] == 2
     with pytest.raises(BadRequest, match="only for a pool"):
         assistant.check_in(tools["stove"], holder_id=BOB)
+
+
+CAROL = "01EEEEEEEEEEEEEEEEEEEEEEEE"
+
+
+@pytest.fixture
+def carol(db_path, bob):
+    with open_db(db_path) as conn:
+        events.append_server(conn, ALICE, "user", CAROL, "created", {"name": "Carol", "role": "user", "active": True})
+    return CAROL
+
+
+def _take_pegs(db_path, who, pool_id, count, reservation_id=None, now=None):
+    payload = {"holder_id": who, "event": None, "count": count}
+    if reservation_id:
+        payload["reservation_id"] = reservation_id
+    with open_db(db_path) as conn:
+        events.append_server(conn, who, "item", pool_id, "checked_out", payload, now=now)
+
+
+def _shares(reply):
+    return [(s["holder"], s["count"]) for s in reply["from"]]
+
+
+def test_a_pool_return_with_no_holder_comes_off_yours_then_your_events_then_the_oldest(
+    db_path, tools, pool_id, bob, carol
+):
+    _take_pegs(db_path, CAROL, pool_id, 4, now=long_ago())
+    assistant.check_out(tools["stove"], event="Camp")
+    reservation = entity(db_path, "item", tools["stove"])["movement"]["reservation_id"]
+    _take_pegs(db_path, BOB, pool_id, 5, reservation)
+    assistant.check_out(pool_id, count=2)
+
+    reply = assistant.check_in(pool_id, count=8)
+    assert reply["item_id"] == pool_id and reply["count"] == 8
+    assert _shares(reply) == [("Alice", 2), ("Bob", 5), ("Carol", 1)]
+    assert [(o["holder"], o["count"]) for o in assistant.get_item(pool_id)["out"]] == [("Carol", 3)]
+
+
+def test_a_pool_return_with_no_holder_refuses_more_than_is_out(db_path, tools, pool_id, bob):
+    _take_pegs(db_path, BOB, pool_id, 5)
+    with pytest.raises(BadRequest, match="only 5 out"):
+        assistant.check_in(pool_id, count=6)
+    assert _shares(assistant.check_in(pool_id, count=5)) == [("Bob", 5)]
+
+
+def test_a_pool_return_with_no_holder_counts_an_event_you_returned_gear_from_today(db_path, tools, pool_id, bob, carol):
+    _take_pegs(db_path, CAROL, pool_id, 4, now=long_ago())
+    assistant.check_out(tools["stove"])
+    reservation = "01RRRRRRRRRRRRRRRRRRRRRRRR"
+    with open_db(db_path) as conn:
+        movement_id = entity(db_path, "item", tools["stove"])["movement"]["id"]
+        payload = {"movement_id": movement_id, "event": "Camp", "reservation_id": reservation}
+        events.append_server(conn, ALICE, "item", tools["stove"], "event_corrected", payload)
+    _take_pegs(db_path, BOB, pool_id, 5, reservation)
+    assistant.check_in(tools["stove"])
+
+    assert _shares(assistant.check_in(pool_id, count=6)) == [("Bob", 5), ("Carol", 1)]
+
+
+def test_a_pool_return_with_no_holder_ignores_gear_returned_yesterday(db_path, tools, pool_id, bob, carol):
+    midnight = localtime.start_of_day(datetime.date.fromisoformat(views.today(events.now_ms())))
+    y = midnight - 3_600_000
+    reservation = "01RRRRRRRRRRRRRRRRRRRRRRRR"
+    _take_pegs(db_path, CAROL, pool_id, 4, now=long_ago())
+    _take_pegs(db_path, BOB, pool_id, 5, reservation, now=events.now_ms() + 1000)
+    with open_db(db_path) as conn:
+        for seq, (type, payload, at) in enumerate(
+            (
+                ("checked_out", {"holder_id": ALICE, "event": None, "reservation_id": reservation}, y),
+                ("checked_in", {}, y + 60_000),
+            ),
+            start=1,
+        ):
+            event = {
+                "id": new_ulid(at),
+                "entity_type": "item",
+                "entity_id": tools["stove"],
+                "type": type,
+                "actor_id": ALICE,
+                "device_id": "old-phone",
+                "device_seq": seq,
+                "occurred_at": at,
+                "clock_offset": 0,
+                "payload": payload,
+            }
+            events.append(conn, event)
+
+    assert _shares(assistant.check_in(pool_id, count=6)) == [("Carol", 4), ("Bob", 2)]
 
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16).decode()

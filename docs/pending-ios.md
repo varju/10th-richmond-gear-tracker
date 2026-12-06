@@ -33,6 +33,9 @@ What the app does differently.
 - Leaving an item's edit form with no changes no longer asks about unsaved changes.
 - A past event no longer offers **It's with us** for gear checked out after it ended, and **Not returned** no longer
   lists it.
+- **Return** on a stack no longer starts on your name when others have some out. It takes yours first, then others' from
+  your events, including ones you returned gear from today, then the oldest; pick someone under **Who** to put it
+  against them.
 
 ## Chores
 

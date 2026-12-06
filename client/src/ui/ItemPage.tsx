@@ -53,6 +53,7 @@ import {
   backFromCleaning,
   sendHomeFromPool,
   checkInPool,
+  checkInPoolFromAnyone,
   markPoolFound,
   markPoolMissing,
   writeOffPool,
@@ -62,6 +63,7 @@ import {
   correctPoolCleaner,
   type HistoryEntry,
   recount,
+  returnPlan,
 } from "../lib/movement";
 import { openRepairs, raiseTicket, type Repair, repairsFor, stateLabel } from "../lib/repairs";
 import { type Log, useRecord } from "../lib/record";
@@ -1684,8 +1686,9 @@ export function PoolActions({
   const { event, waits } = mode === "out" ? recorded() : {};
   const counts = poolCounts(it);
   const mine = counts.out.find((o) => o.holder_id === me)?.count ?? 0;
-  // Return needs a holder to pick from only when there is a real choice to make (FR-OUT-23):
-  // several people holding some, or the signed-in person holding none of their own.
+  const totalOut = counts.out.reduce((n, o) => n + o.count, 0);
+  // Who to return from is offered only when there is a real choice (FR-OUT-23): several people holding some, or
+  // the signed-in person holding none of their own. Leaving it on Anyone needs no pick (FR-OUT-58).
   const needsHolderPick = counts.out.length > 1 || mine === 0;
   const holderCount = (id: string | null) => counts.out.find((o) => o.holder_id === id)?.count ?? 0;
   const shares = (id: string | null) => returnShares(it, id);
@@ -1703,7 +1706,11 @@ export function PoolActions({
     setError(null);
     setReason("");
     setCleaner("");
-    if (next === "in" || next === "missing") {
+    if (next === "in" && needsHolderPick) {
+      setHolder(null);
+      setFrom("");
+      setCount(String(anyoneDefault()));
+    } else if (next === "in" || next === "missing") {
       const def = mine > 0 ? me ?? null : counts.out[0]?.holder_id ?? me ?? null;
       setHolder(def);
       setFrom(shares(def)[0]?.key ?? "");
@@ -1716,12 +1723,25 @@ export function PoolActions({
     }
   }
 
+  // Not what is at someone's home: yours first, else everyone's (FR-OUT-59).
+  const anyoneDefault = () => {
+    const home = (own: boolean) =>
+      atHome.filter((x) => !own || x.holder_id === me).reduce((total, x) => total + x.count, 0);
+    return mine - home(true) || totalOut - home(false) || totalOut;
+  };
+
   function recountFirst() {
     setResume(n);
     open("recount");
   }
 
   function pickHolder(id: string) {
+    if (id === "") {
+      setHolder(null);
+      setFrom("");
+      setCount(String(anyoneDefault()));
+      return;
+    }
     setHolder(id);
     setFrom(shares(id)[0]?.key ?? "");
     setCount(mode === "missing" ? "1" : String(shareCount(id, shares(id)[0]?.key ?? "") || 1));
@@ -1749,6 +1769,8 @@ export function PoolActions({
   const sendable = (poolLots(it).find((o) => o.holder_id === me)?.lots ?? [])
     .filter((l) => !l.cleaner)
     .reduce((total, l) => total + l.count, 0);
+  const plan = mode === "in" && holder === null && validCount && n <= totalOut ? returnPlan(store, it, n) : [];
+  const anyonePlan = plan.some((s) => s.holder_id !== me) ? plan : [];
   const overdraw = mode === "out" && validCount && n > counts.in;
   const overSend = mode === "home" && validCount && n > sendable;
   const needsName = mode === "home" && cleaner.trim() === "";
@@ -1775,7 +1797,9 @@ export function PoolActions({
           count: amount,
           holder_id: homeShare?.holder_id,
         });
-      } else if (mode === "in")
+      } else if (mode === "in" && holder === null)
+        await checkInPoolFromAnyone(store, it.id, { count: amount, packing: session !== undefined });
+      else if (mode === "in")
         await checkInPool(store, it.id, {
           count: amount,
           holder_id: holder ?? undefined,
@@ -1866,6 +1890,7 @@ export function PoolActions({
         <label className="tight">
           <span>Who</span>
           <select value={holder ?? ""} onChange={(e) => pickHolder(e.target.value)}>
+            {mode === "in" && <option value="">Anyone · {totalOut}</option>}
             {counts.out.map((o) => (
               <option key={o.holder_id} value={o.holder_id}>
                 {userName(state, o.holder_id)} · {o.count}
@@ -1908,13 +1933,15 @@ export function PoolActions({
             inputMode="numeric"
             min={mode === "recount" ? 0 : 1}
             max={
-              mode === "in" || mode === "missing"
-                ? share?.count ?? holderCount(holder)
-                : mode === "back"
-                  ? homeShare?.count
-                  : mode === "found" || mode === "writeoff"
-                    ? counts.missing
-                    : undefined
+              mode === "in" && holder === null
+                ? totalOut
+                : mode === "in" || mode === "missing"
+                  ? share?.count ?? holderCount(holder)
+                  : mode === "back"
+                    ? homeShare?.count
+                    : mode === "found" || mode === "writeoff"
+                      ? counts.missing
+                      : undefined
             }
             step={1}
             autoFocus
@@ -1922,6 +1949,11 @@ export function PoolActions({
             onChange={(e) => setCount(e.target.value)}
           />
         </label>
+      )}
+      {anyonePlan.length > 0 && (
+        <p className="muted small">
+          From {anyonePlan.map((s) => `${userName(state, s.holder_id)} ${s.count}`).join(", ")}
+        </p>
       )}
       {(mode === "recount" || mode === "writeoff") && (
         <label>

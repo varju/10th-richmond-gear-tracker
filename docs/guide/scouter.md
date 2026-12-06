@@ -28,8 +28,11 @@ lb left (40%)".
 
 Some gear is counted, not labelled one by one: bowls, mugs, tent pegs. Scan the stack's code if it has one, or find it
 by search, and tap **Check out**. It asks how many — starting at 1 — then the event, same as any check-out. To take them
-all, like a whole bag of PFDs, tap **All**. **Return** offers the count you have out; confirm it, or change it if you
-are keeping some back.
+all, like a whole bag of PFDs, tap **All**. **Return** offers the count you have out, not counting what is at someone's
+home, or, if that is none, all that is out not at someone's home; confirm it, or change it if you are keeping some back.
+You need not say whose it was: it comes off yours first, then others' from an event you have gear out under or returned
+gear from today, then the oldest. The line under the count names others it comes off. To put it against one person, pick
+them under **Who**.
 
 The app will not check out more than it shows in. If there are more, tap **Recount** and count them first.
 

@@ -4,7 +4,7 @@
  * syncs afterwards (FR-OFF-03).
  */
 import { seen } from "./actions";
-import { aliases, isPool, item, type Item, poolCounts, poolLots } from "./inventory";
+import { aliases, isPool, item, type Item, poolCounts, poolLots, returnFrom } from "./inventory";
 import * as notes from "./notes";
 import type { Log } from "./record";
 import { eventNameKey, tidyName } from "./calendar";
@@ -23,6 +23,7 @@ import {
 } from "./replay";
 import { eventAsked, setSessionEvent, settleWaiting, waitingIds } from "./session";
 import type { MoveSession, Store } from "./store";
+import { localDate } from "./time";
 import { isWeight, lastReading, type Weight, weighing } from "./weighing";
 
 export interface MoveOptions {
@@ -293,6 +294,64 @@ export async function checkInPool(store: Store, itemId: string, options: PoolChe
   if (options.cleaner !== undefined) payload.cleaner = cleanerName(options.cleaner);
   const ends = usedUp(it, holder, options.count, payload.cleaner as string | undefined);
   return move(store, itemId, "checked_in", payload, options.packing ? undefined : { ends });
+}
+
+/**
+ * The reservations of the gear the signed-in person checked in earlier today (FR-OUT-59): each check-in's
+ * last check-out before it, as it now reads. A pool counts only what came off their own count.
+ */
+const checkedInFromToday = (store: Store): string[] => {
+  const me = actor(store);
+  const today = localDate(store.now());
+  return store.memo(`checked-in-today:${me}:${today}`, () => {
+    const corrected = knownCorrections(store);
+    const log = store.known
+      .filter((e) => e.entity_type === "item" && (e.type === "checked_out" || e.type === "checked_in"))
+      .sort(replayOrder);
+    const found: string[] = [];
+    log.forEach((e, i) => {
+      if (e.type !== "checked_in" || e.actor_id !== me || localDate(e.effective_at) !== today) return;
+      const pool = e.payload.count != null;
+      if (pool && e.payload.holder_id && e.payload.holder_id !== me) return;
+      for (let j = i - 1; j >= 0; j--) {
+        const o = log[j]!;
+        if (o.entity_id !== e.entity_id || o.type !== "checked_out") continue;
+        if (pool && o.payload.holder_id !== me) continue;
+        const r = reading(o, corrected).reservation_id;
+        if (r) found.push(r);
+        break;
+      }
+    });
+    return found;
+  });
+};
+
+/** Whose counts a return of `count` would come off, with nobody picked (FR-OUT-59). */
+export const returnPlan = (store: Store, it: Item, count: number) =>
+  returnFrom(store.state, it, actor(store), count, checkedInFromToday(store));
+
+/**
+ * Return some of a pool without saying whose (FR-OUT-58): one check-in per holder, split by returnPlan
+ * (FR-OUT-59). More than is out is refused.
+ */
+export async function checkInPoolFromAnyone(
+  store: Store,
+  itemId: string,
+  options: { count: number; packing?: boolean },
+) {
+  const it = poolItem(store, itemId);
+  if (!Number.isInteger(options.count) || options.count < 1) throw new Error("pick a count of at least 1");
+  const out = poolCounts(it).out.reduce((n, o) => n + o.count, 0);
+  if (out === 0) throw new Error("nothing out");
+  if (options.count > out) throw new Error(`only ${out} out`);
+  const moves = [];
+  for (const share of returnPlan(store, it, options.count)) {
+    const held = poolCounts(poolItem(store, itemId)).out.find((o) => o.holder_id === share.holder_id)?.count ?? 0;
+    const count = Math.min(share.count, held);
+    if (count > 0)
+      moves.push(await checkInPool(store, itemId, { count, holder_id: share.holder_id, packing: options.packing }));
+  }
+  return moves;
 }
 
 export interface BackFromCleaning {

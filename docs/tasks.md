@@ -18,15 +18,6 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Must
 
-### Return a counted stack without picking whose it was
-
-Feature. Camp use passes gear around, and one person returns it for everyone. The return form makes them pick each
-holder and starts on themselves, so gear gets filed under the wrong person.
-
-**Considered:** none yet.
-
-Code: [Return form](../client/src/ui/ItemPage.tsx), [Pool return](../client/src/lib/movement.ts).
-
 ## Should
 
 ### Scanner stops reading with the camera live

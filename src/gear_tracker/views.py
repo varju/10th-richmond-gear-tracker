@@ -11,6 +11,7 @@ Nothing here writes. Nothing here opens a database: callers hand in a snapshot.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -282,6 +283,56 @@ def pool_lots(it: Fields) -> list[Fields]:
         lots = keep_newest((it.get("pool_lots") or {}).get(out["holder_id"], []), out["count"])
         found.append({**out, "lots": lots, "unknown": out["count"] - sum(lot["count"] for lot in lots)})
     return found
+
+
+def return_from(state: State, it: Fields, me: str, count: int, earlier: Iterable[str] = ()) -> list[Fields]:
+    """Whose counts a return of `count` comes off when nobody is picked (FR-OUT-59). Mirrors returnFrom in inventory.ts.
+
+    Lots not sent home before lots at someone's home. Within each: the returner's own, then others' under a
+    reservation the returner has gear out under or `earlier` names, then the rest; oldest first.
+    """
+    theirs = set(earlier)
+    for other in items(state):
+        reservation = (other.get("movement") or {}).get("reservation_id")
+        if other.get("status") == "out" and other.get("holder_id") == me and reservation:
+            theirs.add(reservation)
+        for held in pool_lots(other):
+            if held["holder_id"] == me:
+                theirs.update(lot["reservation_id"] for lot in held["lots"] if lot.get("reservation_id"))
+
+    def rank(holder: str, cleaner: str | None, reservation: str | None) -> int:
+        if holder == me:
+            return 3 if cleaner else 0
+        return (3 if cleaner else 0) + (1 if reservation and reservation in theirs else 2)
+
+    pieces = []
+    for held in pool_lots(it):
+        holder = held["holder_id"]
+        unknown = {"holder_id": holder, "count": held["unknown"], "at": float("-inf"), "rank": rank(holder, None, None)}
+        pieces.append(unknown)
+        pieces.extend(
+            {
+                "holder_id": holder,
+                "count": lot["count"],
+                "at": lot["at"],
+                "rank": rank(holder, lot.get("cleaner"), lot.get("reservation_id")),
+            }
+            for lot in held["lots"]
+        )
+    pieces = sorted((p for p in pieces if p["count"] > 0), key=lambda p: (p["rank"], p["at"], p["holder_id"]))
+    taken: list[Fields] = []
+    left = count
+    for piece in pieces:
+        if left <= 0:
+            break
+        n = min(piece["count"], left)
+        left -= n
+        found = next((t for t in taken if t["holder_id"] == piece["holder_id"]), None)
+        if found:
+            found["count"] += n
+        else:
+            taken.append({"holder_id": piece["holder_id"], "count": n})
+    return taken
 
 
 def event_name_key(name: str) -> str:

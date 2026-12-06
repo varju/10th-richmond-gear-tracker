@@ -420,6 +420,51 @@ def _item_reservations(state: dict[str, Any], it: dict[str, Any]) -> list[dict[s
     return found
 
 
+def _checked_in_from_today(conn: sqlite3.Connection, me: str) -> list[str]:
+    """The reservations of the gear `me` checked in earlier today (FR-OUT-59): each check-in's last check-out
+    before it, as it now reads. A pool counts only what came off `me`'s own count. Mirrors
+    checkedInFromToday in movement.ts."""
+    day = datetime.datetime.fromtimestamp(now_ms() / 1000, localtime.ZONE).date()
+    start = localtime.start_of_day(day)
+    end = localtime.start_of_day(day + datetime.timedelta(days=1))
+    found = []
+    for row in conn.execute(
+        "SELECT * FROM events WHERE entity_type = 'item' AND type = 'checked_in'"
+        " AND actor_id = ? AND effective_at >= ? AND effective_at < ?",
+        (me, start, end),
+    ).fetchall():
+        payload = json.loads(row["payload"])
+        pool = payload.get("count") is not None
+        if pool and payload.get("holder_id") not in (None, me):
+            continue
+        args: list[Any] = [row["entity_id"], row["effective_at"], row["device_id"], row["device_seq"]]
+        theirs = ""
+        if pool:
+            theirs = " AND json_extract(payload, '$.holder_id') = ?"
+            args.append(me)
+        out = conn.execute(
+            "SELECT id, payload FROM events WHERE entity_type = 'item' AND entity_id = ? AND type = 'checked_out'"  # noqa: S608
+            " AND (effective_at, device_id, device_seq) < (?, ?, ?)"
+            + theirs
+            + " ORDER BY effective_at DESC, device_id DESC, device_seq DESC LIMIT 1",
+            args,
+        ).fetchone()
+        if out is None:
+            continue
+        reservation = json.loads(out["payload"]).get("reservation_id")
+        fix = conn.execute(
+            "SELECT payload FROM events WHERE entity_type = 'item' AND entity_id = ? AND type = 'event_corrected'"
+            " AND json_extract(payload, '$.movement_id') = ?"
+            " ORDER BY effective_at DESC, device_id DESC, device_seq DESC LIMIT 1",
+            (row["entity_id"], out["id"]),
+        ).fetchone()
+        if fix is not None:
+            reservation = json.loads(fix["payload"]).get("reservation_id")
+        if reservation:
+            found.append(reservation)
+    return found
+
+
 def _history(conn: sqlite3.Connection, state: dict[str, Any], item_id: str) -> list[dict[str, Any]]:
     """The item's last few movements, newest first (FR-INV-09). A merged duplicate's movements come
     too, and, for a pool, its recounts and missing counts alongside its checked_out/checked_in (FR-INV-36)."""
@@ -1966,9 +2011,11 @@ def check_in(
     reading (FR-INV-78). Give at most one. With none, the last reading is left as it was, though get_item then
     says it is stale.
 
-    A pool (FR-INV-34) comes back from one holder: you, unless `holder_id` names someone else who has
-    some out (get_item lists them). `count` defaults to all that holder has out; say fewer to leave
-    the rest against their name (FR-OUT-23). `cleaner` says whose share of the pool is coming back
+    A pool (FR-INV-34) comes back by count. Given a `count` and no `holder_id` or `cleaner`, it comes off whoever
+    has it (FR-OUT-59): your own first, then others' out under an event you have gear out under or checked gear in
+    from today, then the oldest; `from` in the reply says whose, when not all yours. `holder_id` names one holder
+    instead (get_item lists them). Left out, `count` is all that holder (you, by default) has out; say fewer to
+    leave the rest against their name (FR-OUT-23). `cleaner` says whose share of the pool is coming back
     (FR-OUT-47); get_item and whats_out list who has it at home.
     """
     with _open() as (conn, who):
@@ -1988,7 +2035,15 @@ def check_in(
             if not isinstance(reading, dict) or not (reading.get("full") or views._sound(reading)):
                 raise BadRequest("there is no reading to keep; give a weight or say it is unknown")
         holder = holder_id or who.user_id
-        if pool:
+        split: list[dict[str, Any]] | None = None
+        if pool and holder_id is None and cleaner is None and count is not None:
+            total = sum(o["count"] for o in views.pool_counts(it)["out"])
+            if total == 0:
+                raise BadRequest("none of this is out")
+            if count > total:
+                raise BadRequest(f"only {total} out")
+            split = views.return_from(state, it, who.user_id, count, _checked_in_from_today(conn, who.user_id))
+        elif pool:
             have = next((o["count"] for o in views.pool_counts(it)["out"] if o["holder_id"] == holder), 0)
             whose = "you have" if holder == who.user_id else f"{views.user_name(state, holder)} has"
             if count is None:
@@ -2014,7 +2069,15 @@ def check_in(
                 if not cleaner.strip():
                     raise BadRequest("say whose share is coming back")
                 payload["cleaner"] = cleaner.strip()
-        drafts = [_draft("item", it["id"], "checked_in", payload, movement_id)]
+        if split is not None:
+            drafts = []
+            for share in split:
+                part: dict[str, Any] = {"count": share["count"]}
+                if share["holder_id"] != who.user_id:
+                    part["holder_id"] = share["holder_id"]
+                drafts.append(_draft("item", it["id"], "checked_in", part, None if drafts else movement_id))
+        else:
+            drafts = [_draft("item", it["id"], "checked_in", payload, movement_id)]
         if not pool and it.get("missing"):
             # It turned up (FR-INV-19).
             drafts.append(_draft("item", it["id"], "field_changed", {"field": "missing", "value": False, "old": True}))
@@ -2028,6 +2091,18 @@ def check_in(
             else:
                 drafts.append(_draft("item", it["id"], "weighed", {"value": reading["value"], "unit": reading["unit"]}))
         _push(conn, who, drafts)
+        if split is not None:
+            reply: dict[str, Any] = {"item_id": it["id"], "count": count}
+            if any(share["holder_id"] != who.user_id for share in split):
+                reply["from"] = [
+                    {
+                        "holder_id": share["holder_id"],
+                        "holder": views.user_name(state, share["holder_id"]),
+                        "count": share["count"],
+                    }
+                    for share in split
+                ]
+            return reply
         if pool:
             return {"item_id": it["id"], "count": count}
         return {"item_id": it["id"], "status": "in", "home": views.home_label(state, it)}

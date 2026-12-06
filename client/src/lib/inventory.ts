@@ -225,6 +225,54 @@ export function poolLots(it: Item): { holder_id: string; count: number; lots: Po
   });
 }
 
+/**
+ * Whose counts a return of `count` comes off when nobody is picked (FR-OUT-59). Mirrors return_from in views.py.
+ * Lots not sent home before lots at someone's home. Within each: the returner's own, then others' under a
+ * reservation the returner has gear out under or `earlier` names, then the rest; oldest first.
+ */
+export function returnFrom(
+  state: State,
+  it: Item,
+  me: string,
+  count: number,
+  earlier: Iterable<string> = [],
+): PoolHolderCount[] {
+  const theirs = new Set<string>(earlier);
+  for (const other of items(state)) {
+    const r = other.movement?.reservation_id as string | null | undefined;
+    if (other.status === "out" && other.holder_id === me && r) theirs.add(r);
+    for (const lot of poolLots(other).find((h) => h.holder_id === me)?.lots ?? [])
+      if (lot.reservation_id) theirs.add(lot.reservation_id);
+  }
+  const rank = (holder: string, cleaner: string | undefined, reservation: string | null | undefined) =>
+    (cleaner ? 3 : 0) + (holder === me ? 0 : reservation && theirs.has(reservation) ? 1 : 2);
+  const pieces = poolLots(it)
+    .flatMap((h) => [
+      { holder_id: h.holder_id, count: h.unknown, at: -Infinity, rank: rank(h.holder_id, undefined, null) },
+      ...h.lots.map((l) => ({
+        holder_id: h.holder_id,
+        count: l.count,
+        at: l.at,
+        rank: rank(h.holder_id, l.cleaner, l.reservation_id),
+      })),
+    ])
+    .filter((p) => p.count > 0)
+    .sort(
+      (a, b) => a.rank - b.rank || a.at - b.at || (a.holder_id < b.holder_id ? -1 : a.holder_id > b.holder_id ? 1 : 0),
+    );
+  const taken: PoolHolderCount[] = [];
+  let left = count;
+  for (const p of pieces) {
+    if (left <= 0) break;
+    const n = Math.min(p.count, left);
+    left -= n;
+    const found = taken.find((t) => t.holder_id === p.holder_id);
+    if (found) found.count += n;
+    else taken.push({ holder_id: p.holder_id, count: n });
+  }
+  return taken;
+}
+
 /** Things that move: single items and units, never a generic. */
 export const movable = (state: State): Item[] => items(state).filter((it) => !it.generic);
 

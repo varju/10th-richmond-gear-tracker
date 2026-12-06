@@ -571,6 +571,12 @@ and any return that names nobody, comes off the part no lot explains, then the o
 ignores `cleaner` shows the right totals and differs only in which lot a count is filed under. Both fields are optional,
 so older builds keep syncing.
 
+A return that picks no holder (FR-OUT-59) is split on the device, or by the assistant, into one `checked_in` per holder
+(`returnFrom` in `inventory.ts`, `return_from` in `views.py`). The returner's events are the reservations of gear they
+have out, and of gear they checked in earlier that day, read from the log: the device's own events, or the server's.
+Replay and older builds see only ordinary returns. Within each holder, replay still decides which lots go, so a count
+matched to an event may clear that holder's older lot instead.
+
 A stack that comes back short records the loss with `pool_missing {count, holder_id?, cleaner?}` (FR-INV-46). Replay
 takes the count, clamped to what the holder has out, off that holder as a return does, files the lots the same way, and
 adds it to `pool_missing` instead of `pool_in`. Clamping keeps two devices marking the same one safe.

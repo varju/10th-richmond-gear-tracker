@@ -267,6 +267,115 @@ test("anyone can return another's, named by holder_id in the payload (FR-OUT-23)
   expect(item(store.state, bowls)).toMatchObject({ pool_out: { alice: 3, carol: 2 } });
 });
 
+const as = (id: string, name: string) => store.setMeta({ user: { id, name, role: "user", active: true } });
+const lotOf = (bowls: string, holder: string) =>
+  poolLots(item(store.state, bowls)!).find((h) => h.holder_id === holder)!;
+
+test("a return that names nobody comes off your own count first (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 3 });
+  await as("carol", "Carol");
+  await mv.checkOutPool(store, bowls, { count: 4 });
+  await as("alice", "Alice");
+
+  const moves = await mv.checkInPoolFromAnyone(store, bowls, { count: 5 });
+  expect(moves.map((m) => m.payload)).toEqual([{ count: 3 }, { count: 2, holder_id: "carol" }]);
+  expect(item(store.state, bowls)).toMatchObject({ pool_out: { carol: 2 } });
+});
+
+test("then others' out under an event you have gear out under (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await as("dave", "Dave");
+  await mv.checkOutPool(store, bowls, { count: 4 });
+  await as("alice", "Alice");
+  await mv.checkOut(store, tent, { event: "Camp" });
+  await as("carol", "Carol");
+  await mv.checkOutPool(store, bowls, { count: 3, event: "Camp" });
+  expect(lotOf(bowls, "carol").lots[0]!.reservation_id).toBe(item(store.state, tent)!.movement!.reservation_id);
+  await as("alice", "Alice");
+
+  const moves = await mv.checkInPoolFromAnyone(store, bowls, { count: 4 });
+  expect(moves.map((m) => m.payload)).toEqual([
+    { count: 3, holder_id: "carol" },
+    { count: 1, holder_id: "dave" },
+  ]);
+  expect(item(store.state, bowls)).toMatchObject({ pool_out: { dave: 3 } });
+});
+
+test("gear at someone's home comes off last (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 5, event: "Camp" });
+  await mv.sendHomeFromPool(store, bowls, { count: 3, cleaner: "Smith" });
+  await as("carol", "Carol");
+  await mv.checkOutPool(store, bowls, { count: 2 });
+  await as("alice", "Alice");
+
+  await mv.checkInPoolFromAnyone(store, bowls, { count: 4 });
+  expect(item(store.state, bowls)).toMatchObject({ pool_out: { alice: 3 } });
+  expect(lotOf(bowls, "alice").lots.every((l) => l.cleaner === "Smith")).toBe(true);
+});
+
+async function bowlsAfterReturningTent(bowls: string, daysAgo: number) {
+  await as("dave", "Dave");
+  await mv.checkOutPool(store, bowls, { count: 4 });
+  await as("carol", "Carol");
+  await mv.checkOutPool(store, bowls, { count: 3, event: "Camp" });
+  const reservation = lotOf(bowls, "carol").lots[0]!.reservation_id!;
+  await as("alice", "Alice");
+  const now = clock;
+  clock -= daysAgo * 86_400_000;
+  const out = await mv.checkOut(store, tent);
+  await mv.correctEvent(store, tent, out.id, "Camp", reservation);
+  await mv.checkIn(store, tent);
+  clock = now;
+}
+
+test("then others' under an event you returned gear from earlier today (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await bowlsAfterReturningTent(bowls, 0);
+  const moves = await mv.checkInPoolFromAnyone(store, bowls, { count: 4 });
+  expect(moves.map((m) => m.payload)).toEqual([
+    { count: 3, holder_id: "carol" },
+    { count: 1, holder_id: "dave" },
+  ]);
+  expect(item(store.state, bowls)).toMatchObject({ pool_out: { dave: 3 } });
+});
+
+test("a check-in from an earlier day does not count (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await bowlsAfterReturningTent(bowls, 2);
+  const moves = await mv.checkInPoolFromAnyone(store, bowls, { count: 4 });
+  expect(moves.map((m) => m.payload)).toEqual([{ count: 4, holder_id: "dave" }]);
+  expect(item(store.state, bowls)).toMatchObject({ pool_out: { carol: 3 } });
+});
+
+test("a share you returned from another holder's lot does not add that holder's event (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await as("dave", "Dave");
+  await mv.checkOutPool(store, bowls, { count: 4 });
+  await as("eve", "Eve");
+  await mv.checkOutPool(store, bowls, { count: 2, event: "Camp" });
+  await as("alice", "Alice");
+  await mv.checkInPool(store, bowls, { count: 2, holder_id: "eve" });
+  await as("carol", "Carol");
+  await mv.checkOutPool(store, bowls, { count: 3, event: "Camp" });
+  await as("alice", "Alice");
+
+  const moves = await mv.checkInPoolFromAnyone(store, bowls, { count: 4 });
+  expect(moves.map((m) => m.payload)).toEqual([{ count: 4, holder_id: "dave" }]);
+});
+
+test("a return that names nobody refuses nothing out, zero, and more than is out (FR-OUT-58)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await expect(mv.checkInPoolFromAnyone(store, bowls, { count: 1 })).rejects.toThrow("nothing out");
+  await mv.checkOutPool(store, bowls, { count: 3 });
+  await as("carol", "Carol");
+  await mv.checkOutPool(store, bowls, { count: 2 });
+  await expect(mv.checkInPoolFromAnyone(store, bowls, { count: 0 })).rejects.toThrow("at least 1");
+  await expect(mv.checkInPoolFromAnyone(store, bowls, { count: 6 })).rejects.toThrow("only 5 out");
+  expect(item(store.state, bowls)).toMatchObject({ pool_out: { alice: 3, carol: 2 } });
+});
+
 test("history carries a pool's counts, checked-out, checked-in and recounted lines alike (FR-INV-34, FR-INV-35)", async () => {
   const bowls = await act.createPool(store, { name: "Bowls" }, 20);
   await mv.checkOutPool(store, bowls, { count: 6, event: "Fall Camp" });

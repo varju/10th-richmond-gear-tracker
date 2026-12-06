@@ -63,6 +63,30 @@ test("isPool and poolCounts read a pool's counts, a holder back at zero left out
   });
 });
 
+test("returnFrom takes the oldest of the rest first, a count no lot explains before any lot (FR-OUT-59)", () => {
+  const lot = (id: string, count: number, at: number, reservation_id: string | null) => ({
+    id,
+    count,
+    event: null,
+    reservation_id,
+    at,
+  });
+  const bowls: inv.Item = {
+    id: "bowls",
+    name: "Bowls",
+    generic: true,
+    pool: true,
+    pool_in: 15,
+    pool_out: { bob: 3, carol: 2 },
+    pool_lots: { bob: [lot("b1", 1, 200, "r1")], carol: [lot("c1", 2, 100, null)] },
+  };
+  expect(inv.returnFrom(store.state, bowls, "alice", 4)).toEqual([
+    { holder_id: "bob", count: 2 },
+    { holder_id: "carol", count: 2 },
+  ]);
+  expect(inv.returnFrom(store.state, bowls, "alice", 1, ["r1"])).toEqual([{ holder_id: "bob", count: 1 }]);
+});
+
 test("search matches every word against the name, not the home (FR-INV-07)", async () => {
   const f = await fixture();
   expect(names({})).toEqual(["Stove", "Tent 1", "Tent 2"]);

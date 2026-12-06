@@ -335,12 +335,12 @@ test("anyone can return another's, picked from a list when more than one holder 
   navigate(`/items/${bowls}`);
   renderInShell(<ItemPage store={store} id={bowls} />);
 
-  // Carol is signed in and holds some, so she is the default; the list still offers Alice.
+  // Anyone is the default; the list still offers each holder.
   await user.click(screen.getByRole("button", { name: "Return" }));
   const who = screen.getByLabelText("Who");
-  expect(who).toHaveValue("carol");
+  expect(who).toHaveValue("");
   expect(screen.getByLabelText("How many")).toHaveValue(3);
-  expect(screen.getByLabelText("How many")).toHaveAttribute("max", "3");
+  expect(screen.getByLabelText("How many")).toHaveAttribute("max", "9");
 
   await user.selectOptions(who, "alice");
   expect(screen.getByLabelText("How many")).toHaveValue(6);
@@ -350,6 +350,71 @@ test("anyone can return another's, picked from a list when more than one holder 
   await waitFor(() =>
     expect(inv.poolCounts(inv.item(store.state, bowls)!).out).toEqual([{ holder_id: "carol", count: 3 }]),
   );
+});
+
+test("a return picks nobody by default and says whose it came off (FR-OUT-58, FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 2 });
+  await store.setMeta({ user: carol });
+  await mv.checkOutPool(store, bowls, { count: 3 });
+  await store.setMeta({ user: alice });
+  navigate(`/items/${bowls}`);
+  renderInShell(<ItemPage store={store} id={bowls} />);
+
+  await user.click(screen.getByRole("button", { name: "Return" }));
+  expect(screen.getByLabelText("Who")).toHaveValue("");
+  expect(screen.getByLabelText("How many")).toHaveValue(2);
+  const count = screen.getByLabelText("How many");
+  await user.clear(count);
+  await user.type(count, "4");
+  expect(screen.getByText("From Alice 2, Carol 2")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Return" }));
+
+  await waitFor(() =>
+    expect(inv.poolCounts(inv.item(store.state, bowls)!).out).toEqual([{ holder_id: "carol", count: 1 }]),
+  );
+});
+
+test("a return's default count leaves out what is at someone's home (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 5 });
+  await mv.sendHomeFromPool(store, bowls, { count: 3, cleaner: "Smith" });
+  await store.setMeta({ user: carol });
+  await mv.checkOutPool(store, bowls, { count: 4 });
+  await store.setMeta({ user: alice });
+  navigate(`/items/${bowls}`);
+  renderInShell(<ItemPage store={store} id={bowls} />);
+
+  await user.click(screen.getByRole("button", { name: "Return" }));
+  expect(screen.getByLabelText("Who")).toHaveValue("");
+  expect(screen.getByLabelText("How many")).toHaveValue(2);
+});
+
+test("a return's default count includes your count no lot explains (FR-OUT-59)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 3 });
+  await store.setMeta({ user: carol });
+  await mv.checkOutPool(store, bowls, { count: 4 });
+  await store.setMeta({ user: alice });
+  inv.item(store.state, bowls)!.pool_lots = { carol: inv.item(store.state, bowls)!.pool_lots!.carol! };
+  navigate(`/items/${bowls}`);
+  renderInShell(<ItemPage store={store} id={bowls} />);
+
+  await user.click(screen.getByRole("button", { name: "Return" }));
+  expect(screen.getByLabelText("How many")).toHaveValue(3);
+});
+
+test("a return with none of your own offers everything out (FR-OUT-23)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 6 });
+  await store.setMeta({ user: carol });
+  navigate(`/items/${bowls}`);
+  renderInShell(<ItemPage store={store} id={bowls} />);
+
+  await user.click(screen.getByRole("button", { name: "Return" }));
+  expect(screen.getByLabelText("Who")).toHaveValue("");
+  expect(screen.getByLabelText("How many")).toHaveValue(6);
+  expect(screen.getByLabelText("How many")).toHaveAttribute("max", "6");
 });
 
 test("returning more than a holder has out is refused, shown as an error (FR-OUT-23)", async () => {
