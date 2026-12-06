@@ -28,17 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A time-zone recurrence aborts calendar refresh
-
-The recurrence parser builds a new `DTSTART` line from the encoded value and drops its `TZID` parameter. It then
-compares the resulting naive recurrence against aware bounds. A local weekly event with `COUNT` raised `TypeError` in a
-direct parser check, and that exception escapes `refresh_feed` and stops the rest of `refresh_all`. A UTC `UNTIL`
-variant fell back to its first occurrence in the same check.
-
-**Considered:** give the recurrence parser the original aware start and isolate errors per feed.
-
-Code: [Recurrence construction, feed error handling, refresh loop](../src/gear_tracker/calendars.py).
-
 ## Reservation capacity adds up separate dates
 
 Both conflict implementations add every reservation that intersects the draft, even if those reservations never overlap
@@ -443,3 +432,12 @@ endpoint accepts as its own, so the server numbers that device's events and the 
 **Considered:** refuse the assistant prefix in `_check_device` too.
 
 Code: [`_check_device`](../src/gear_tracker/accounts.py), [assistant sessions](../src/gear_tracker/assistant.py).
+
+## A calendar event with two repeat rules keeps one instance
+
+icalendar returns a list when an event has more than one `RRULE`, and `_rule_text` cannot read it, so the event falls
+back to its first occurrence.
+
+**Considered:** build an `rruleset` with one rule per entry.
+
+Code: [`_occurrences`](../src/gear_tracker/calendars.py).

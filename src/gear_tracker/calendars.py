@@ -27,14 +27,14 @@ import sqlite3
 import ssl
 import threading
 from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, cast
 from urllib.error import URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
 from dateutil.rrule import rrulestr
-from icalendar import Calendar
+from icalendar import Calendar, vRecur
 from pydantic import BeforeValidator, StringConstraints
 
 from gear_tracker.db import connect
@@ -135,10 +135,14 @@ def refresh_feed(conn: sqlite3.Connection, feed_id: str, now: int | None = None)
     try:
         text = _fetch(row["url"])
         found = parse_ics(text, now)
-    except (URLError, OSError, ValueError) as exc:
-        message = str(exc) or repr(exc)
+    except Exception as exc:
+        if isinstance(exc, URLError | OSError | ValueError):
+            message = str(exc) or repr(exc)
+            logger.warning("calendar feed %s could not be fetched: %s", feed_id, exc)
+        else:
+            message = "could not read this feed"
+            logger.exception("calendar feed %s failed unexpectedly", feed_id)
         conn.execute("UPDATE calendar_feeds SET last_error = ? WHERE id = ?", (message, feed_id))
-        logger.warning("calendar feed %s could not be fetched: %s", feed_id, exc)
         return _row_to_feed(conn.execute("SELECT * FROM calendar_feeds WHERE id = ?", (feed_id,)).fetchone())
 
     conn.execute("BEGIN IMMEDIATE")
@@ -228,6 +232,26 @@ def _exdates(component: Any) -> set[Any]:
     return out
 
 
+def _rule_text(rrule_prop: Any, start: datetime) -> str:
+    """The RRULE text with UNTIL put in the start's frame, which dateutil requires.
+
+    A zoned start needs a UTC UNTIL; a floating start needs a zone-less one in
+    local time. A date UNTIL means the end of that day.
+    """
+    recur = vRecur(rrule_prop)
+    until = recur.get("UNTIL")
+    if until:
+        value = until[0]
+        if not isinstance(value, datetime):
+            value = datetime.combine(value, time(23, 59, 59))
+        if start.tzinfo is not None:
+            value = (value if value.tzinfo else value.replace(tzinfo=start.tzinfo)).astimezone(UTC)
+        elif value.tzinfo is not None:
+            value = value.astimezone(ZONE).replace(tzinfo=None)
+        recur["UNTIL"] = [value]
+    return recur.to_ical().decode()
+
+
 def _occurrences(component: Any, window_start: date, window_end: date) -> list[tuple[Any, Any]]:
     """One (start, end) pair per occurrence that could touch the window, single or recurring.
 
@@ -246,15 +270,15 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     if rrule_prop is None:
         return [(dtstart, end_of(dtstart))]
 
+    all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
+    start_dt = datetime.combine(dtstart, datetime.min.time()) if all_day else dtstart
+    aware = start_dt.tzinfo is not None
     try:
-        rule_str = f"DTSTART:{dtstart_prop.to_ical().decode()}\nRRULE:{rrule_prop.to_ical().decode()}"
-        rule = rrulestr(rule_str)
+        rule = rrulestr(_rule_text(rrule_prop, start_dt), dtstart=start_dt)
     except ValueError, TypeError:
         logger.warning("could not parse a recurrence rule; keeping one instance")
         return [(dtstart, end_of(dtstart))]
 
-    all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
-    aware = isinstance(dtstart, datetime) and dtstart.tzinfo is not None
     pad = timedelta(days=1)
     between_start = datetime.combine(window_start - pad, datetime.min.time())
     between_end = datetime.combine(window_end + pad, datetime.min.time())

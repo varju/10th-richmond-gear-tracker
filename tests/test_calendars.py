@@ -64,6 +64,73 @@ def test_parse_ics_fixture_has_a_normal_all_day_and_recurring_event():
     assert all(not e["all_day"] for e in weekly)
 
 
+def _ics(*events: str) -> str:
+    return "BEGIN:VCALENDAR\nVERSION:2.0\nPRODID:-//t//\n" + "".join(events) + "END:VCALENDAR\n"
+
+
+def _event(uid: str, *lines: str) -> str:
+    return "BEGIN:VEVENT\n" + f"UID:{uid}\nSUMMARY:{uid}\n" + "".join(f"{x}\n" for x in lines) + "END:VEVENT\n"
+
+
+def test_a_time_zone_weekly_rule_with_count_keeps_every_occurrence():
+    text = _ics(
+        _event(
+            "tz",
+            "DTSTART;TZID=America/Vancouver:20260325T190000",
+            "DTEND;TZID=America/Vancouver:20260325T203000",
+            "RRULE:FREQ=WEEKLY;COUNT=3",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-04-01", "2026-04-08"]
+
+
+def test_a_floating_weekly_rule_with_a_utc_until_keeps_every_occurrence():
+    text = _ics(
+        _event(
+            "floating",
+            "DTSTART:20260325T190000",
+            "DTEND:20260325T203000",
+            "RRULE:FREQ=WEEKLY;UNTIL=20260415T000000Z",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-04-01", "2026-04-08"]
+
+
+@pytest.mark.parametrize("until", ["20260415", "20260415T000000", "20260415T000000Z"])
+def test_a_time_zone_rule_accepts_any_form_of_until(until):
+    text = _ics(
+        _event(
+            "tzuntil",
+            "DTSTART;TZID=America/Vancouver:20260325T190000",
+            f"RRULE:FREQ=WEEKLY;UNTIL={until}",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-04-01", "2026-04-08"] + (
+        ["2026-04-15"] if until == "20260415" else []
+    )
+
+
+def test_a_floating_until_in_utc_is_read_in_local_time():
+    text = _ics(_event("edge", "DTSTART:20260325T190000", "RRULE:FREQ=WEEKLY;UNTIL=20260409T000000Z"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-04-01"]
+
+
+def test_an_all_day_weekly_rule_still_expands():
+    text = _ics(
+        _event("allday", "DTSTART;VALUE=DATE:20260325", "DTEND;VALUE=DATE:20260326", "RRULE:FREQ=WEEKLY;COUNT=3")
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [(e["starts"], e["ends"], e["all_day"]) for e in found] == [
+        ("2026-03-25", "2026-03-25", True),
+        ("2026-04-01", "2026-04-01", True),
+        ("2026-04-08", "2026-04-08", True),
+    ]
+
+
 def test_redact_hides_the_query_string_where_a_private_token_lives():
     assert calendars.redact("https://cal.example.org/private/abc123/basic.ics?token=SECRET") == (
         "https://cal.example.org/private/abc123/basic.ics"
@@ -290,3 +357,34 @@ def test_a_label_is_not_repeated_on_a_name_that_already_starts_with_it():
     assert calendars._prefixed("Cubs", "Cubs Fall camp") == "Cubs Fall camp"
     assert calendars._prefixed("Cub", "Cubs Fall camp") == "Cub: Cubs Fall camp"
     assert calendars._prefixed(None, "Fall camp") == "Fall camp"
+
+
+def _raise_on_first_parse(monkeypatch):
+    real_parse = calendars.parse_ics
+    calls = []
+
+    def parse(text, now):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TypeError("unexpected")
+        return real_parse(text, now)
+
+    monkeypatch.setattr(calendars, "parse_ics", parse)
+
+
+def test_refresh_all_keeps_going_after_one_feed_raises(db, ics_server, monkeypatch):
+    calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/feed.ics", label="Good"), now=NOW)
+    calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/feed.ics", label="Odd"), now=NOW)
+    db.execute("UPDATE calendar_feeds SET added_at = 1 WHERE label = 'Odd'")
+    _raise_on_first_parse(monkeypatch)
+    by_label = {f["label"]: f for f in calendars.refresh_all(db, now=NOW + 1000)}
+    assert by_label["Odd"]["last_error"] is not None
+    assert by_label["Good"]["last_error"] is None
+    assert calendars.upcoming_events(db) != []
+
+
+def test_adding_a_feed_that_raises_keeps_the_row_with_its_error(db, ics_server, monkeypatch):
+    _raise_on_first_parse(monkeypatch)
+    feed = calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/feed.ics", label="Odd"), now=NOW)
+    assert feed["last_error"] is not None
+    assert [f["id"] for f in calendars.list_feeds(db)] == [feed["id"]]
