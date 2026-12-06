@@ -41,6 +41,10 @@ leaving the screen.
 **Decided:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a few
 seconds. A guess; ship it anyway, and keep the diagnostics line.
 
+**Shelved:** four review rounds on the local `scanner` branch kept finding timing faults in the idle refocus (a 5-second
+timer, a cap of 3, a one-shot focus pass). Re-aiming on resume and after an interruption is small and sound. Open
+question: drop the idle refocus and ship only that, or keep going.
+
 ### A saved event over stock shows no warning
 
 Bug. An event can end up asking for more than we own after it is saved: a unit retired, a stack written off, or a save
