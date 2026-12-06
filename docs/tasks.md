@@ -28,18 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Edits skip the rules a new event or ticket follows
-
-`created` refuses a blank event name, a blank ticket description, and an event that ends before it starts. A
-`field_changed` checks each value alone, so it accepts all three. The assistant's `update_reservation` sends a blank
-name as `""`; it does check the dates.
-
-**Considered:** type the event name and ticket description as `NonEmpty` in the field models, and compare a new `starts`
-or `ends` with the stored other date.
-
-Code: [Field models, `_in_order`](../src/gear_tracker/events.py),
-[`update_reservation`](../src/gear_tracker/assistant.py).
-
 ## A refused email change keeps the new name
 
 Saving a new name with an email another account uses reports an error, but the name change is already logged and syncs.

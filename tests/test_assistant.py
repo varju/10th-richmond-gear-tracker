@@ -1127,6 +1127,15 @@ def test_a_reservation_that_ends_before_it_starts_is_refused(tools):
         assistant.create_reservation(event="Backwards", starts="2099-10-04", ends="2099-10-02")
 
 
+def test_a_blank_name_is_refused_on_an_edit_as_on_a_new_reservation(db_path, tools):
+    made = assistant.create_reservation(**FALL)["reservation_id"]
+    with pytest.raises(BadRequest, match="say what the event is called"):
+        assistant.update_reservation(made, event="  ")
+    assert entity(db_path, "reservation", made)["event"] == "Fall Camp"
+    with pytest.raises(BadRequest, match="say what the event is called"):
+        assistant.create_reservation(event="  ", starts=FALL["starts"], ends=FALL["ends"])
+
+
 def test_a_quantity_and_a_named_item_are_not_interchangeable(tools):
     made = assistant.create_reservation(**FALL)["reservation_id"]
     with pytest.raises(BadRequest):

@@ -651,10 +651,11 @@ signal does; only the note under them does. See [History](#history).
 ## Repairs
 
 A ticket is a `repair` entity: `created` with the item it is against and a description (FR-REP-01), by anyone signed in
-(FR-REP-02). Its state is a field, moved by `field_changed` through open, in progress, resolved and won't fix
-(FR-REP-03); replay opens it open, so a device sends no state. Comments are the same `note_added` and `note_corrected`
-as an item's notes (FR-REP-06). Cost, time and parts go in a comment; there are no fields for them. A User's delete is
-checked for others' work before it is written (FR-REP-12), so a comment that lands at the same moment does not stop it.
+(FR-REP-02); an edit cannot blank the description. Its state is a field, moved by `field_changed` through open, in
+progress, resolved and won't fix (FR-REP-03); replay opens it open, so a device sends no state. Comments are the same
+`note_added` and `note_corrected` as an item's notes (FR-REP-06). Cost, time and parts go in a comment; there are no
+fields for them. A User's delete is checked for others' work before it is written (FR-REP-12), so a comment that lands
+at the same moment does not stop it.
 
 Open means open or in progress. An item with an open ticket is flagged in the list, on its page and on the scan card,
 and the flag warns without blocking (FR-REP-05, FR-RES-08). Closed tickets stay on the item (FR-REP-04): the list on the
@@ -690,8 +691,8 @@ The app and its guide say "event" (FR-RES-34). Code, event types, payloads, the 
 "reservation", because older app builds sync on those names. Requirements and stories keep the word too.
 
 A reservation is one entity: `created` with the event name, its days, the units it names and the generics it wants so
-many of (FR-RES-01, FR-RES-13). Event and dates are `field_changed`, one per field. Cancelling is a field, so the record
-stays.
+many of (FR-RES-01, FR-RES-13). Event and dates are `field_changed`, one per field. The server refuses an edit that
+blanks the name; only the app and the assistant check an edit's dates. Cancelling is a field, so the record stays.
 
 The gear list is edited one line at a time: `item_added`, `item_removed`, `quantity_changed` on a generic line. Never
 the whole list. Two phones packing one camp offline each scan an extra (FR-RES-07); a whole-list write would keep one

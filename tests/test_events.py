@@ -229,7 +229,7 @@ def test_a_repair_ticket_names_its_item_and_the_fault():
     validate(created("repair", {"item_id": "tent-1", "description": "zipper broken"}))
     with pytest.raises(Rejected, match="item_id: Field required"):
         validate(created("repair", {"description": "zipper broken"}))
-    with pytest.raises(Rejected, match="description: String should have at least 1 character"):
+    with pytest.raises(Rejected, match="description: must not be blank"):
         validate(created("repair", {"item_id": "tent-1", "description": ""}))
 
 
@@ -251,6 +251,22 @@ def test_a_reservation_has_an_event_and_days_in_order():
         validate(created("reservation", {**base, "starts": "Oct 2"}))
     with pytest.raises(Rejected, match=r"generics\.0\.quantity"):
         validate(created("reservation", {**base, "generics": [{"item_id": "t", "quantity": 0}]}))
+
+
+def test_an_edit_keeps_an_event_name():
+    edit = {"field": "event", "value": "Spring Camp", "old": "Fall Camp"}
+    validate(incoming(entity_type="reservation", entity_id="res-1", payload=edit))
+    for blank in ("", "   "):
+        with pytest.raises(Rejected, match="event: must not be blank"):
+            validate(incoming(entity_type="reservation", entity_id="res-1", payload={**edit, "value": blank}))
+
+
+def test_an_edit_keeps_a_ticket_description():
+    edit = {"field": "description", "value": "zipper broken", "old": "torn"}
+    validate(incoming(entity_type="repair", entity_id="rep-1", payload=edit))
+    for blank in ("", "   "):
+        with pytest.raises(Rejected, match="description: must not be blank"):
+            validate(incoming(entity_type="repair", entity_id="rep-1", payload={**edit, "value": blank}))
 
 
 def test_a_reservations_gear_list_is_edited_one_line_at_a_time():
@@ -646,7 +662,7 @@ def test_a_location_or_category_name_is_text(entity_type):
 def test_a_reservation_field_change_keeps_the_created_types():
     with pytest.raises(Rejected, match=r"^event"):
         validate(change("reservation", "event", 5))
-    validate(change("reservation", "event", ""))
+    validate(change("reservation", "event", "Spring Camp"))
     with pytest.raises(Rejected, match=r"^starts"):
         validate(change("reservation", "starts", "next week"))
     validate(change("reservation", "ends", "2026-12-01"))

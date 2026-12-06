@@ -737,6 +737,8 @@ def create_reservation(
     """
     with _open() as (conn, who):
         state = _state(conn)
+        if not event.strip():
+            raise BadRequest("say what the event is called")
         draft = _clean_draft(
             {
                 "event": event,
@@ -766,7 +768,9 @@ def update_reservation(
     with _open() as (conn, who):
         state = _state(conn)
         before = _reservation(state, reservation_id)
-        patch = {"event": (event or "").strip() if event is not None else None, "starts": starts, "ends": ends}
+        if event is not None and not event.strip():
+            raise BadRequest("say what the event is called")
+        patch = {"event": event.strip() if event is not None else None, "starts": starts, "ends": ends}
         wanted = {**before, **{k: v for k, v in patch.items() if v is not None}}
         if wanted["ends"] < wanted["starts"]:
             raise BadRequest("it ends before it starts")
@@ -918,6 +922,8 @@ def duplicate_reservation(reservation_id: str, event: str, starts: IsoDate, ends
     with _open() as (conn, who):
         state = _state(conn)
         source = _reservation(state, reservation_id)
+        if not event.strip():
+            raise BadRequest("say what the event is called")
         draft = _clean_draft(
             {
                 "event": event,

@@ -77,10 +77,17 @@ def _not_derived(value: str) -> str:
     return value
 
 
-def _trimmed_name(value: str) -> str:
+def _text_required(value: str, message: str) -> str:
     if not value.strip():
-        raise ValueError("a name is required")
+        raise ValueError(message)
     return value
+
+
+def _trimmed_name(value: str) -> str:
+    return _text_required(value, "a name is required")
+
+
+NotBlank = Annotated[str, AfterValidator(lambda value: _text_required(value, "must not be blank"))]
 
 
 HTTPS_LINK = re.compile(r"https://[^\x00-\x20/?#]+(?:[/?#][^\x00-\x20]*)?", re.IGNORECASE)
@@ -294,7 +301,7 @@ class PhotoRef(Payload):
 
 
 class KnownRepairFields(Payload):
-    description: str = ""
+    description: NotBlank = ""
     deleted: bool | None = None
 
 
@@ -302,7 +309,7 @@ class RepairTicket(KnownRepairFields):
     """What a ticket is raised with (FR-REP-01). Its state starts open; replay sets that."""
 
     item_id: NonEmpty
-    description: NonEmpty
+    description: NotBlank
 
 
 IsoDate = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
@@ -330,7 +337,7 @@ class QuantityChange(Payload):
 
 
 class KnownReservationFields(Payload):
-    event: str = ""
+    event: NotBlank = ""
     starts: IsoDate = ""
     ends: IsoDate = ""
     cancelled: bool | None = None
@@ -339,7 +346,7 @@ class KnownReservationFields(Payload):
 class ReservationDetails(KnownReservationFields):
     """An event, its days, and what it needs: named items, or so many of a generic (FR-RES-01, FR-RES-13)."""
 
-    event: NonEmpty
+    event: NotBlank
     starts: IsoDate
     ends: IsoDate
     items: list[NonEmpty] = []
