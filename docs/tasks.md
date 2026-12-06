@@ -286,11 +286,6 @@ blocks it. Needs FR-INV-40 reworded, the `make_pool` tool and the guide.
 `client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build depends
 on glob 14 or later.
 
-## Move the FastMCP comment to mcp
-
-In `pyproject.toml`, the comment "Pinned to the major: FastMCP became MCPServer…" sits above `icalendar`. Move it above
-`mcp`.
-
 ## Upgrade @testing-library/jest-dom to 8
 
 Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
