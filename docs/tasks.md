@@ -96,6 +96,14 @@ bound") and `Weighing.test.tsx`; both passed on rerun. Neither is one of the two
 Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
 `core` and `ios`. Changes the iPhone app, so it needs an App Store release.
 
+### Off-site backups more often
+
+Chore. The data is copied off-site only every two weeks, so losing the host loses up to two weeks of check-outs.
+
+**Considered:** from the maintainer's laptop, copy a consistent snapshot of the database and the photo store to a
+mounted cloud drive. Open questions: how often, how many copies to keep, what happens while the laptop is off, and a
+tested restore. Host specifics stay out of this repository (see [deploy.md](deploy.md)).
+
 ## Could
 
 ### A device ID can pass for the assistant's
