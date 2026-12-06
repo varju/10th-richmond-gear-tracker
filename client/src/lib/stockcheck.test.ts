@@ -68,3 +68,21 @@ test("a pool is never reported not seen: it takes no code, so it can never be sc
   expect(names(sc.notSeen(store.state, check))).not.toContain("Bowls");
   expect(item(store.state, bowls)?.status).toBe("in");
 });
+
+test("two sightings recorded without waiting for each other are both kept", async () => {
+  const f = await fixture();
+  const check = sc.startCheck(f.cold, "shelf 4", 5_000);
+  await store.setMeta({ stock_check: check });
+  await Promise.all([store.addSighting(5_000, f.t1), store.addSighting(5_000, f.t2)]);
+  expect(store.meta.stock_check?.seen).toEqual([f.t1, f.t2]);
+});
+
+test("a sighting for a check that was replaced is not written", async () => {
+  const f = await fixture();
+  await store.setMeta({ stock_check: sc.startCheck(f.warm, "", 6_000) });
+  await store.addSighting(5_000, f.t1);
+  expect(store.meta.stock_check?.seen).toEqual([]);
+  await store.setMeta({ stock_check: undefined });
+  await store.addSighting(6_000, f.t1);
+  expect(store.meta.stock_check).toBeUndefined();
+});

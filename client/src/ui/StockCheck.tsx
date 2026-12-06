@@ -15,15 +15,7 @@ import {
 import { navigate } from "../lib/router";
 import { confirmRead, READ_MS, startScanner, unlockSound } from "../lib/scanner";
 import { NATIVE } from "../lib/server";
-import {
-  atHome,
-  misplaced,
-  notSeen,
-  seenHere,
-  startCheck,
-  type StockCheck as Check,
-  withSeen,
-} from "../lib/stockcheck";
+import { atHome, misplaced, notSeen, seenHere, startCheck, type StockCheck as Check } from "../lib/stockcheck";
 import type { Store } from "../lib/store";
 import { useShell } from "../shell";
 import { useStore } from "../useStore";
@@ -154,7 +146,7 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
   /** A sighting, by scan or by tap: the item is here, and the walk moves on (FR-INV-19). */
   async function sighted(it: Item) {
     await seen(store, it.id);
-    await store.setMeta({ stock_check: withSeen(store.meta.stock_check ?? check, it.id) });
+    await store.addSighting(check.started_at, it.id);
     const home = homeLabel(state, it);
     const label = displayName(state, it);
     say(atHome(it, check) ? `Seen · ${label}` : `Misplaced · ${label} · ${home ? `home ${home}` : "no home"}`);

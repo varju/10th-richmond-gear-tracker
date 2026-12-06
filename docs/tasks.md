@@ -28,18 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Close-together sightings replace each other
-
-Recording a sighting computes the full stock-check value from the in-memory copy and then writes it asynchronously. The
-scanner does not wait for an earlier sighting to settle. Two callbacks can read the same list, write different
-additions, and leave only the second in IndexedDB.
-
-**Considered:** append a sighting against the current value under an IndexedDB transaction and verify that the check is
-still the one that produced the scan.
-
-Code: [Sighting and scanner callback](../client/src/ui/StockCheck.tsx),
-[metadata transaction](../client/src/lib/store.ts).
-
 ## One failed photo hides the rest
 
 The photo fetch stops at the first failure other than a 404, before showing any it already has. Those stay hidden, and

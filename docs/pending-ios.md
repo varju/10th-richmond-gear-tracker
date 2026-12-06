@@ -26,6 +26,7 @@ What the app does differently.
 - An event no longer clashes with two events that use the same gear on different days; it clashes only when one day
   needs more than we have, and names only the events on that day.
 - Stock check follows a sticker on a merged item to the item it was merged into.
+- Two stock-check sightings scanned close together are both kept.
 
 ## Chores
 

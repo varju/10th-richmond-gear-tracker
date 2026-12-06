@@ -287,6 +287,15 @@ export class Store {
     return written;
   }
 
+  /** Add a sighting to the stored stock check, if it is still the check `started_at` names. */
+  async addSighting(startedAt: number, itemId: string): Promise<void> {
+    await this.updateMeta(["stock_check"], ({ stock_check }) =>
+      stock_check?.started_at === startedAt && !stock_check.seen.includes(itemId)
+        ? { stock_check: { ...stock_check, seen: [...stock_check.seen, itemId] } }
+        : {},
+    );
+  }
+
   /**
    * Record something that happened here. Stamped with the current clock offset (NFR-DATA-13).
    *
