@@ -2284,6 +2284,15 @@ def test_a_stock_check_finds_misplaced_unseen_and_missing_gear(db_path, tools):
     assert entity(db_path, "item", tools["t1"])["missing"] is False
 
 
+def test_a_stock_check_leaves_a_merged_away_item_out_of_not_seen(tools, db_path, admin):
+    for unit in ("t1", "t2"):
+        assistant.update_item(tools[unit], assistant.ItemFields(home_location_id=tools["cold"]))
+    with assistant.acting_as(admin, db_path):
+        assistant.merge_items(tools["t2"], tools["t1"])
+    checked = assistant.stock_check(tools["cold"], seen=[])
+    assert [b["item_id"] for b in checked["not_seen"]] == [tools["t1"]]
+
+
 def test_an_admin_reads_the_audit_log_and_a_user_cannot(tools, db_path, admin):
     with pytest.raises(Forbidden):
         assistant.read_audit_log()

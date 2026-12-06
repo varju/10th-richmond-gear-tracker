@@ -92,6 +92,29 @@ test("a scan during the walk clears missing (FR-INV-19)", async () => {
   await waitFor(() => expect(item(store.state, tent1)?.missing).toBe(false));
 });
 
+test("a sticker on a merged-away item marks the survivor seen", async () => {
+  const dup = await act.createItem(store, { name: "Tent 1 old", home_location_id: cold, sub_location: "shelf 4" });
+  await printCodes(store, ["DDDDDDDDDD"]);
+  await act.bindCode(store, "DDDDDDDDDD", dup);
+  await act.mergeItem(store, dup, tent1);
+  await store.setMeta({ stock_check: { location_id: cold, sub_location: "shelf 4", seen: [], started_at: 1 } });
+  renderInShell(<StockCheck store={store} native />);
+  await waitFor(() => expect(rows("Not seen yet")).toEqual(["Tent 1Cold locker / shelf 4"]));
+  await camera.scan("DDDDDDDDDD");
+  expect(await screen.findByText("Seen · Tent 1")).toBeInTheDocument();
+  await waitFor(() => expect(region("Not seen yet")).toHaveTextContent("Everything that belongs here has been seen."));
+  expect(store.meta.stock_check?.seen).toEqual([tent1]);
+});
+
+test("a sighting saved before a merge counts for the survivor", async () => {
+  const dup = await act.createItem(store, { name: "Tent 1 old", home_location_id: cold, sub_location: "shelf 4" });
+  await store.setMeta({ stock_check: { location_id: cold, sub_location: "shelf 4", seen: [dup], started_at: 1 } });
+  await act.mergeItem(store, dup, tent1);
+  renderInShell(<StockCheck store={store} native />);
+  expect(await screen.findByText("Cold locker / shelf 4 · 1 in place")).toBeInTheDocument();
+  expect(region("Not seen yet")).toHaveTextContent("Everything that belongs here has been seen.");
+});
+
 test("a code we know buzzes the phone; one we do not leaves it alone", async () => {
   const buzz = vi.fn();
   Object.defineProperty(navigator, "vibrate", { value: buzz, configurable: true });

@@ -9,6 +9,7 @@ import {
   type Item,
   item,
   locations,
+  resolveItem,
   subLocations,
 } from "../lib/inventory";
 import { navigate } from "../lib/router";
@@ -145,8 +146,8 @@ function Walk({ store, check, native }: { store: Store; check: Check; native: bo
     flashRead("read");
     if (status === "unassigned") return say("Not on anything yet");
     const itemId = codeOf(state, id)?.item_id;
-    const it = itemId ? item(state, itemId) : undefined;
-    if (!itemId || !it) return say("Not one of our codes");
+    const it = itemId ? item(state, resolveItem(state, itemId)) : undefined;
+    if (!it || it.deleted) return say("Not one of our codes");
     await sighted(it);
   }
 

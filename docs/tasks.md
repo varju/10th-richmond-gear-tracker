@@ -28,17 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## Stock check misses merged stickers
-
-Stock check reads a sticker's raw item ID. Old stickers are intentionally left pointing at a merged record, with normal
-Scan following the merge. Stock check can mark that obsolete record as seen or misplaced while still reporting the
-inventory survivor as unseen.
-
-**Considered:** resolve the bound ID before looking up, recording, or clearing the sighting.
-
-Code: [Stock-check scan](../client/src/ui/StockCheck.tsx), [normal scan resolution](../client/src/ui/Scan.tsx),
-[Unseen list](../client/src/lib/stockcheck.ts).
-
 ## Close-together sightings replace each other
 
 Recording a sighting computes the full stock-check value from the in-memory copy and then writes it asynchronously. The

@@ -4,7 +4,7 @@
  * only because a person said so, so nothing here is an event; the session is a
  * device setting and the answer is true for the walk.
  */
-import { byName, isPool, type Item, item, items } from "./inventory";
+import { byName, isPool, type Item, item, items, resolveItem } from "./inventory";
 import type { State } from "./replay";
 import type { StockCheck } from "./store";
 
@@ -16,8 +16,14 @@ export function atHome(it: Item, check: StockCheck): boolean {
   return !check.sub_location || it.sub_location === check.sub_location;
 }
 
+const seenIds = (state: State, check: StockCheck): string[] => [
+  ...new Set(check.seen.map((id) => resolveItem(state, id))),
+];
+
 const seenItems = (state: State, check: StockCheck): Item[] =>
-  check.seen.map((id) => item(state, id)).filter((it): it is Item => it !== undefined);
+  seenIds(state, check)
+    .map((id) => item(state, id))
+    .filter((it): it is Item => it !== undefined);
 
 /** Scanned here, but this is not its home. */
 export const misplaced = (state: State, check: StockCheck): Item[] =>
@@ -36,9 +42,12 @@ export const seenHere = (state: State, check: StockCheck): Item[] =>
  * here. A pool takes no code, so it can never be scanned; it is never "not seen" (FR-INV-34).
  */
 export function notSeen(state: State, check: StockCheck): Item[] {
-  const seen = new Set(check.seen);
+  const seen = new Set(seenIds(state, check));
   return items(state)
-    .filter((it) => !it.retired && !isPool(it) && it.status === "in" && atHome(it, check) && !seen.has(it.id))
+    .filter(
+      (it) =>
+        !it.retired && !it.merged_into && !isPool(it) && it.status === "in" && atHome(it, check) && !seen.has(it.id),
+    )
     .sort(byName(state));
 }
 

@@ -2490,6 +2490,7 @@ def stock_check(location_id: str, seen: list[str], sub_location: str | None = No
             it
             for it in views.items(state)
             if not it.get("retired")
+            and not it.get("merged_into")
             and not views.is_pool(it)
             and it.get("status") == "in"
             and at_home(it)
