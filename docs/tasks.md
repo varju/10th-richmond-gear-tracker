@@ -55,12 +55,12 @@ until the locker.
 
 Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
 
-### Client tests flake under load
+### Weighing tests flake under load
 
-Chore. `make check` failed once each on `Scan.test.tsx` ("with ?for= a second code read right after the first is not
-bound") and `Weighing.test.tsx`; both passed on rerun. Neither is one of the two known timing flakes.
+Chore. `make check` failed once on `Weighing.test.tsx`, which test unknown; it passed on rerun.
 
-**Considered:** none yet.
+**Considered:** about 400 runs under CPU load and parallel suites, and 35 with random timer delays: no failure. Next
+time, keep the failing test's name and message.
 
 ### Upgrade Capacitor to 9
 

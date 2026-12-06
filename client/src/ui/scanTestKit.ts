@@ -4,8 +4,8 @@ import { expect, vi } from "vitest";
 import { NATIVE_CLASS } from "../lib/scanner";
 
 export interface FakeCamera {
-  /** A read, as the plugin reports one. Dropped while paused, as the plugin drops it. */
-  scan(text: string): Promise<void>;
+  /** Reads, as the plugin reports them, back to back. Dropped while paused, as the plugin drops them. */
+  scan(...texts: string[]): Promise<void>;
   /** The plugin methods called, in order. */
   calls: string[];
   /** Each torch call: on or off. */
@@ -36,10 +36,12 @@ export function fakeCamera(): FakeCamera {
   return {
     calls,
     torch,
-    async scan(text: string) {
+    async scan(...texts: string[]) {
       await waitFor(() => expect(document.documentElement).toHaveClass(NATIVE_CLASS));
-      if (paused) return;
-      await act(async () => listeners.get("code")?.({ text }));
+      await act(async () => {
+        if (paused) return;
+        for (const text of texts) listeners.get("code")?.({ text });
+      });
     },
   };
 }

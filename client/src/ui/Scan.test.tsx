@@ -70,7 +70,7 @@ test("with ?for= a second code read right after the first is not bound", async (
   navigate(`/items/${tent}`);
   navigate(`/scan?for=${tent}`);
   render(<Scan store={store} native />);
-  await Promise.all([camera.scan("BBBBBBBBBB"), camera.scan("CCCCCCCCCC")]);
+  await camera.scan("BBBBBBBBBB", "CCCCCCCCCC");
   await waitFor(() => expect(location.pathname).toBe(`/items/${tent}`));
   expect(currentCode(store.state, tent)?.id).toBe("BBBBBBBBBB");
   expect(store.pending.filter((e) => e.type === "code_bound" && e.entity_id === "CCCCCCCCCC")).toHaveLength(0);
