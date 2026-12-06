@@ -41,19 +41,6 @@ leaving the screen.
 **Decided:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a few
 seconds. A guess; ship it anyway, and keep the diagnostics line.
 
-### Two tabs pulling at once
-
-Bug. Tabs on one device share the database, but each holds its own copy of the cursor, snapshot and events. If two pull
-or bootstrap at the same time, one can delete rows the other just pulled, fold an old event into the snapshot twice, or
-pair a snapshot with the wrong event set. A slower empty response can also rewind the stored cursor; applying one
-rewound it from 2 to 0. Web only: the iPhone app has one web view.
-
-**Considered:** note the stored cursor and `log_id` when the request starts; in the write transaction, drop the response
-if either changed. Use the persisted event set for snapshot changes. Tried on the dropped `tab-sync` work, where it was
-small.
-
-Code: [`receive`, `bootstrap` and `trim`](../client/src/lib/store.ts), [request cursor](../client/src/lib/sync.ts).
-
 ### A saved event over stock shows no warning
 
 Bug. An event can end up asking for more than we own after it is saved: a unit retired, a stack written off, or a save

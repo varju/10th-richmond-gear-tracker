@@ -56,7 +56,7 @@ test("a record is pushed as soon as it is made; several in a row share one push"
     await note("c");
     await vi.advanceTimersByTimeAsync(15);
     expect(runs).toHaveLength(1);
-    expect(store.pending).toHaveLength(0);
+    await vi.waitFor(() => expect(store.pending).toHaveLength(0));
   } finally {
     vi.useRealTimers();
   }

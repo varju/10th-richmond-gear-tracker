@@ -113,6 +113,13 @@ export interface Recording {
   payload: Record<string, unknown>;
 }
 
+/** Where a tab's copy of the server's log stands. */
+export interface Position {
+  cursor?: number;
+  log_id?: string;
+  snapshot_cursor?: number;
+}
+
 const SNAPSHOT_KEY = "snapshot";
 
 /** Raise it when replay derives a field differently from old events: a stored snapshot keeps the old answer. */
@@ -152,7 +159,7 @@ export class Store {
     return store;
   }
 
-  /** Replace what is in memory with what is stored, to pick up another tab's writes. Not safe during a sync. */
+  /** Replace what is in memory with what is stored, to pick up another tab's writes. Not safe while a sync runs, except from inside it. */
   async reload(): Promise<void> {
     const tx = this.db.transaction(["meta", "events"], "readwrite");
     const metaStore = tx.objectStore("meta");
@@ -376,24 +383,30 @@ export class Store {
     const tx = this.db.transaction("events", "readwrite");
     const store = tx.objectStore("events");
     let lastSeen: number | undefined;
-    let rejectedAny = false;
+    let rebuild = false;
     let unidentified = 0;
-    for (const id of accepted) this.mark(store, id, { sent: "yes" });
+    const ids = [...accepted, ...rejected.flatMap((r) => (r.id ? [r.id] : []))];
+    const rows = new Map(
+      (await Promise.all(ids.map((id) => req(store.get(id) as IDBRequest<StoredEvent | undefined>)))).flatMap((row) =>
+        row ? [[row.id, row] as const] : [],
+      ),
+    );
+    for (const id of accepted) rebuild = this.mark(store, id, rows.get(id), { sent: "yes" }) || rebuild;
     for (const { id, reason } of rejected) {
       const seen = seqCollision(reason);
       if (seen !== undefined) {
         lastSeen = lastSeen === undefined ? seen : Math.max(lastSeen, seen);
         continue;
       }
-      if (id && this.events.has(id)) {
-        this.mark(store, id, { sent: "rejected", reason });
-        rejectedAny = true;
+      if (id && rows.has(id)) {
+        this.mark(store, id, rows.get(id), { sent: "rejected", reason });
+        rebuild = true;
       } else {
         unidentified++;
       }
     }
     await done(tx);
-    if (rejectedAny) this.recompute();
+    if (rebuild) this.recompute();
     else this.notify();
     if (lastSeen === undefined) return { retry: false, unidentified };
     await this.restamp(lastSeen);
@@ -430,12 +443,25 @@ export class Store {
     this.recompute();
   }
 
-  private mark(store: IDBObjectStore, id: string, patch: Partial<StoredEvent>): void {
-    const event = this.events.get(id);
-    if (!event) return;
+  /**
+   * Patches the stored row. A row another tab already took from the server (it has a seq) is left as stored,
+   * and one that is gone is forgotten. Answers true if memory now differs from what replay last saw.
+   */
+  private mark(
+    store: IDBObjectStore,
+    id: string,
+    event: StoredEvent | undefined,
+    patch: Partial<StoredEvent>,
+  ): boolean {
+    if (!event) return this.events.delete(id);
+    if (event.seq !== undefined && this.events.get(id)?.seq === undefined) {
+      this.events.set(id, event);
+      return true;
+    }
     const updated = { ...event, ...patch };
     this.events.set(id, updated);
     store.put(updated);
+    return false;
   }
 
   /**
@@ -447,39 +473,76 @@ export class Store {
    * is optional only so a test fixture with no server behind it can skip stating one.
    * With `keepHistory`, sent events stay as history, folded into the snapshot; only a `late-event`
    * asks for it, since another reason may mean the server lost them.
+   * Answers false, writing nothing, if the stored cursor or log moved from `from`, or the snapshot
+   * did: another tab synced meanwhile. Works on the stored events, not this tab's copy.
    */
-  async bootstrap(snapshot: State, cursor: number, log_id?: string, keepHistory = false): Promise<void> {
+  async bootstrap(
+    snapshot: State,
+    cursor: number,
+    log_id?: string,
+    keepHistory = false,
+    from?: Position,
+  ): Promise<boolean> {
     const tx = this.db.transaction(["meta", "events"], "readwrite");
+    const metaStore = tx.objectStore("meta");
+    if (from && (await Store.moved(metaStore, from))) return this.dropped(tx);
     const events = tx.objectStore("events");
-    for (const event of this.events.values()) {
-      if (event.sent !== "yes") continue;
-      if (keepHistory) {
+    const kept = new Map<string, StoredEvent>();
+    for (const event of await req(events.getAll() as IDBRequest<StoredEvent[]>)) {
+      if (event.sent !== "yes") {
+        kept.set(event.id, event);
+      } else if (keepHistory) {
         const folded = { ...event, folded: true };
         events.put(folded);
-        this.events.set(event.id, folded);
+        kept.set(event.id, folded);
       } else {
         events.delete(event.id);
-        this.events.delete(event.id);
       }
     }
-    const metaStore = tx.objectStore("meta");
     metaStore.put(snapshot, SNAPSHOT_KEY);
     metaStore.put(cursor, "cursor");
     metaStore.put(cursor, "snapshot_cursor");
     if (log_id !== undefined) metaStore.put(log_id, "log_id");
     metaStore.put(SNAPSHOT_VERSION, "snapshot_version");
     await done(tx);
+    this.events = kept;
     this.snapshot = snapshot;
     this.meta.cursor = cursor;
     this.meta.snapshot_cursor = cursor;
     if (log_id !== undefined) this.meta.log_id = log_id;
     this.meta.snapshot_version = SNAPSHOT_VERSION;
     this.recompute();
+    return true;
   }
 
-  /** A page from pull. The server's copy of our own event replaces ours: it has the clamped time and a seq. */
-  async receive(events: ServerEvent[], cursor: number): Promise<void> {
+  get position(): Position {
+    return { cursor: this.meta.cursor, log_id: this.meta.log_id, snapshot_cursor: this.meta.snapshot_cursor };
+  }
+
+  private static async moved(metaStore: IDBObjectStore, from: Position): Promise<boolean> {
+    const [cursor, log_id, snapshot_cursor] = await Promise.all([
+      req(metaStore.get("cursor")),
+      req(metaStore.get("log_id")),
+      req(metaStore.get("snapshot_cursor")),
+    ]);
+    return cursor !== from.cursor || log_id !== from.log_id || snapshot_cursor !== from.snapshot_cursor;
+  }
+
+  /** Ends a transaction that wrote nothing, and takes up what the other tab stored. */
+  private async dropped(tx: IDBTransaction): Promise<false> {
+    await done(tx);
+    await this.reload();
+    return false;
+  }
+
+  /**
+   * A page from pull. The server's copy of our own event replaces ours: it has the clamped time and a seq.
+   * Answers false, writing nothing, if the stored cursor, log or snapshot moved from `from`: another tab may already
+   * have stored, or trimmed, this page.
+   */
+  async receive(events: ServerEvent[], cursor: number, from?: Position): Promise<boolean> {
     const tx = this.db.transaction(["meta", "events"], "readwrite");
+    if (from && (await Store.moved(tx.objectStore("meta"), from))) return this.dropped(tx);
     const store = tx.objectStore("events");
     for (const event of events) {
       const stored: StoredEvent = { ...event, sent: "yes" };
@@ -490,40 +553,56 @@ export class Store {
     await done(tx);
     this.meta.cursor = cursor;
     this.applyKnown(events);
+    return true;
   }
 
   /**
    * Fold history older than the retention window into the snapshot (NFR-DATA-03).
    * Only events the server has assigned a seq are folded; unsent work is never trimmed.
    * Returns how many events were folded.
+   * Works on the stored snapshot and events, not this tab's copy, which another tab may have trimmed already.
    */
   async trim(now: number = this.now()): Promise<number> {
     const cutoff = now - RETENTION_MS;
     // An event of a type this build does not know is left alone rather than folded: folding it
     // would replay it (recompute does the same skip) and then delete the only copy, so a build
     // that does know the type would never see it.
-    const old = [...this.events.values()].filter(
-      (e) => e.effective_at < cutoff && (e.folded || (e.seq !== undefined && KNOWN_EVENT_TYPES.has(e.type))),
-    );
-    if (old.length === 0) return 0;
-    const fresh = old.filter((e) => !e.folded);
-    const snapshot = replay(fresh, this.snapshot);
-    const snapshotCursor =
-      this.meta.snapshot_cursor === undefined || fresh.length === 0
-        ? this.meta.snapshot_cursor
-        : fresh.reduce((max, e) => Math.max(max, e.seq ?? 0), this.meta.snapshot_cursor);
+    const isOld = (e: StoredEvent) =>
+      e.effective_at < cutoff && (e.folded || (e.seq !== undefined && KNOWN_EVENT_TYPES.has(e.type)));
+    // Checked in memory first, so a sync with nothing to fold neither reads the store nor locks it.
+    if (![...this.events.values()].some(isOld)) return 0;
+
     const tx = this.db.transaction(["meta", "events"], "readwrite");
-    const events = tx.objectStore("events");
-    for (const event of old) {
-      events.delete(event.id);
-      this.events.delete(event.id);
-    }
     const metaStore = tx.objectStore("meta");
+    const events = tx.objectStore("events");
+    const [stored, base, baseCursor, cursor, log_id] = (await Promise.all([
+      req(events.getAll() as IDBRequest<StoredEvent[]>),
+      req(metaStore.get(SNAPSHOT_KEY)),
+      req(metaStore.get("snapshot_cursor")),
+      req(metaStore.get("cursor")),
+      req(metaStore.get("log_id")),
+    ])) as [StoredEvent[], State | undefined, number | undefined, number | undefined, string | undefined];
+    const old = stored.filter(isOld);
+    if (old.length === 0) {
+      await done(tx);
+      return 0;
+    }
+    const fresh = old.filter((e) => !e.folded);
+    const snapshot = replay(fresh, base ?? {});
+    const snapshotCursor =
+      baseCursor === undefined || fresh.length === 0
+        ? baseCursor
+        : fresh.reduce((max, e) => Math.max(max, e.seq ?? 0), baseCursor);
+    for (const event of old) events.delete(event.id);
     metaStore.put(snapshot, SNAPSHOT_KEY);
     if (snapshotCursor !== undefined) metaStore.put(snapshotCursor, "snapshot_cursor");
     await done(tx);
+    const gone = new Set(old.map((e) => e.id));
     this.snapshot = snapshot;
+    this.events = new Map(stored.filter((e) => !gone.has(e.id)).map((e) => [e.id, e]));
     this.meta.snapshot_cursor = snapshotCursor;
+    this.meta.cursor = cursor;
+    this.meta.log_id = log_id;
     this.recompute();
     return old.length;
   }

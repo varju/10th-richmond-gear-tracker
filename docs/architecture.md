@@ -284,7 +284,10 @@ unsent work survives a bootstrap and is replayed on top of the new snapshot. Aft
 stay too, marked as inside the snapshot: history for the timeline, the waiting check-outs (FR-OUT-05) and the name
 suggestions, never replayed. Any other 410 drops them, since a restored or replaced database may not hold them. After a
 sync, events older than 90 days that the server has already sequenced are folded into the snapshot (NFR-DATA-03).
-Nothing unsent is ever folded.
+Nothing unsent is ever folded. Tabs share the stores, but each holds its own copy in memory. A pull page or snapshot is
+dropped if the stored cursor, log or snapshot moved after its request went out, because another tab synced meanwhile;
+the tab re-reads the stores and goes on at its next sync. Bootstrap and trim work on the stored events, not the tab's
+copy.
 
 Leaving a screen that holds a draft asks first: save, discard, or keep editing (FR-INV-20). Each form registers its
 draft through one hook, and every exit goes through one guard that either runs at once or waits for the answer. The

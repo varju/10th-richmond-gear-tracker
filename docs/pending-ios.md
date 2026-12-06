@@ -49,3 +49,4 @@ What the app does differently.
 - Client packages updated, including Capacitor 8.6.2, the code reader (zxing-wasm 3.1.7) and marked 18.3.0.
 - The Quartermaster guide says what to do about an in count below zero.
 - The Quartermaster guide says a stack needs every count back and none missing before it is deleted.
+- Sync drops a reply another tab overtook, and trims from the stored records, for the web's second tab.

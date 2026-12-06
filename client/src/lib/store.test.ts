@@ -353,6 +353,124 @@ test("trim drops folded history of a type this build does not know", async () =>
   expect(store.eventsFor("item", "tent-1")).toEqual([]);
 });
 
+const base = { item: { "tent-1": { name: "Tent" } } };
+const noteCount = (x: Store) => (x.items["tent-1"]!.notes as unknown[] | undefined)?.length;
+
+test("a pull page another tab already took and trimmed is dropped", async () => {
+  const a = await open();
+  await a.bootstrap(base, 5, "log-one");
+  const b = await open();
+  const fromB = b.position;
+  const old = fromServer({
+    seq: 6,
+    type: "note_added",
+    payload: { text: "hi" },
+    effective_at: T0 - RETENTION_MS - 1,
+  });
+  expect(await a.receive([old], 6, a.position)).toBe(true);
+  expect(await a.trim()).toBe(1);
+
+  expect(await b.receive([old], 6, fromB)).toBe(false);
+
+  const fresh = await open();
+  expect(fresh.knownEvent(old.id)).toBeUndefined();
+  expect(noteCount(fresh)).toBe(1);
+  expect(b.meta.cursor).toBe(6);
+  expect(await b.trim()).toBe(0);
+});
+
+test("a slower empty page cannot rewind another tab's cursor", async () => {
+  const a = await open();
+  await a.bootstrap(base, 0, "log-one");
+  const b = await open();
+  const fromA = a.position;
+  const events = [fromServer({ seq: 1 }), fromServer({ seq: 2, type: "note_added", payload: { text: "hi" } })];
+  expect(await b.receive(events, 2, b.position)).toBe(true);
+
+  expect(await a.receive([], 0, fromA)).toBe(false);
+
+  expect((await open()).meta.cursor).toBe(2);
+  expect(a.meta.cursor).toBe(2);
+});
+
+test("a bootstrap drops its snapshot if another tab pulled meanwhile", async () => {
+  const a = await open();
+  await a.bootstrap(base, 5, "log-one");
+  const from = a.position;
+  const b = await open();
+  const pulled = fromServer({ seq: 6, type: "note_added", payload: { text: "hi" } });
+  expect(await b.receive([pulled], 6, b.position)).toBe(true);
+
+  expect(await a.bootstrap(base, 5, "log-one", false, from)).toBe(false);
+
+  const fresh = await open();
+  expect(fresh.meta.cursor).toBe(6);
+  expect(fresh.knownEvent(pulled.id)).toBeDefined();
+  expect(a.meta.cursor).toBe(6);
+  expect(a.knownEvent(pulled.id)).toBeDefined();
+});
+
+test("a bootstrap clears sent records another tab stored, not only its own", async () => {
+  const a = await open();
+  await a.bootstrap(base, 5, "log-one");
+  const b = await open();
+  const mine = await tent(b, "note_added", { text: "hi" });
+  await b.pushed([mine.id], []);
+
+  const snapshot = { item: { "tent-1": { name: "Tent", notes: [{ text: "hi" }] } } };
+  expect(await a.bootstrap(snapshot, 6, "log-one", false, a.position)).toBe(true);
+
+  expect(a.knownEvent(mine.id)).toBeUndefined();
+  const fresh = await open();
+  expect(fresh.knownEvent(mine.id)).toBeUndefined();
+  expect(noteCount(fresh)).toBe(1);
+});
+
+test("trim folds what is stored, not a stale tab's copy", async () => {
+  const a = await open();
+  await a.bootstrap(base, 0, "log-one");
+  const old = T0 - RETENTION_MS - 10;
+  const e1 = fromServer({ seq: 1, type: "note_added", payload: { text: "one" }, effective_at: old });
+  const e2 = fromServer({ seq: 2, type: "note_added", payload: { text: "two" }, effective_at: old + 1 });
+  await a.receive([e1], 1);
+  const b = await open();
+  await a.receive([e2], 2);
+
+  expect(await a.trim()).toBe(2);
+  expect(await b.trim()).toBe(0);
+
+  const fresh = await open();
+  expect(noteCount(fresh)).toBe(2);
+  expect(fresh.knownEvent(e1.id)).toBeUndefined();
+  expect(fresh.knownEvent(e2.id)).toBeUndefined();
+});
+
+test("pushed leaves a row another tab already took from the server", async () => {
+  const a = await open();
+  await a.bootstrap(base, 0, "log-one");
+  const mine = await tent(a, "note_added", { text: "hi" });
+  const b = await open();
+  const theirs = { ...fromServer({ seq: 1, type: "note_added", payload: { text: "hi" } }), id: mine.id };
+  expect(await b.receive([theirs], 1, b.position)).toBe(true);
+
+  await a.pushed([mine.id], []);
+
+  expect((await open()).knownEvent(mine.id)?.seq).toBe(1);
+  expect(a.knownEvent(mine.id)?.seq).toBe(1);
+});
+
+test("a pull page is dropped if another tab trimmed the snapshot since the request", async () => {
+  const a = await open();
+  await a.bootstrap(base, 0, "log-one");
+  const fromA = a.position;
+  const b = await open();
+  const old = fromServer({ seq: 1, type: "note_added", payload: { text: "hi" }, effective_at: T0 - RETENTION_MS - 1 });
+  await b.receive([old], 0, b.position);
+  expect(await b.trim()).toBe(1);
+
+  expect(await a.receive([], 0, fromA)).toBe(false);
+});
+
 test("pushed counts a rejection with no id, or matching nothing stored, as unidentified", async () => {
   const store = await open();
   const a = await tent(store, "created", { name: "Tent" });

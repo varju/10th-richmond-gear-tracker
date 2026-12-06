@@ -108,36 +108,40 @@ export async function sync(store: Store, api: Api, now: () => number = Date.now)
 }
 
 async function bootstrap(store: Store, api: Api, keepHistory = false): Promise<void> {
+  const from = store.position;
   const { data, offset, round_trip } = await api.bootstrap();
   // The snapshot, cursor and log_id all belong together (see Store.bootstrap); the offset and
   // round trip are only a convenience and are set separately, and only when the server gave us
   // an offset to use.
-  await store.bootstrap(data.snapshot, data.cursor, data.log_id, keepHistory);
+  const taken = await store.bootstrap(data.snapshot, data.cursor, data.log_id, keepHistory, from);
   await store.setMeta({
     round_trip_ms: round_trip,
     ...(offset !== undefined ? { clock_offset: offset } : {}),
     // The current upcoming-events list, so it works offline too (FR-RES-20). Not part of the
     // snapshot: the server owns it and replaces it whole, there is no history to replay.
-    calendar_events: data.calendar_events,
+    // A dropped reply may be older than what the other tab stored.
+    ...(taken ? { calendar_events: data.calendar_events } : {}),
   });
 }
 
 /** The device calls again until it gets an empty page. */
 async function pull(store: Store, api: Api): Promise<void> {
   for (;;) {
-    const since = store.meta.cursor ?? 0;
-    const { data, offset, round_trip } = await api.pull(since, store.meta.log_id, store.meta.snapshot_cursor ?? since);
+    const from = store.position;
+    const since = from.cursor ?? 0;
+    const { data, offset, round_trip } = await api.pull(since, from.log_id, from.snapshot_cursor ?? since);
     await store.setMeta({
       round_trip_ms: round_trip,
       ...(offset !== undefined ? { clock_offset: offset } : {}),
-      calendar_events: data.calendar_events,
     });
     // A non-empty page must move the cursor past where we asked from; one that does not is a
     // server bug, not something a retry fixes, so this stops the loop instead of spinning forever.
     if (data.events.length > 0 && data.cursor <= since) {
       throw new Error(`pull returned events but the cursor did not advance past ${since} (got ${data.cursor})`);
     }
-    await store.receive(data.events, data.cursor);
+    // Another tab synced meanwhile; the next sync goes on from where it got to.
+    if (!(await store.receive(data.events, data.cursor, from))) return;
+    await store.setMeta({ calendar_events: data.calendar_events });
     if (data.events.length === 0) return;
   }
 }

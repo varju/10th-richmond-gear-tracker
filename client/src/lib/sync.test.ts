@@ -110,11 +110,13 @@ class FakeServer {
 let server: FakeServer;
 let store: Store;
 let clock: number;
+let factory: IDBFactory;
 
 beforeEach(async () => {
   server = new FakeServer();
   clock = T0;
-  store = await Store.open(await openDb("test", new IDBFactory()), () => clock);
+  factory = new IDBFactory();
+  store = await Store.open(await openDb("test", factory), () => clock);
   await store.setMeta({ token: "t" });
 });
 
@@ -122,6 +124,64 @@ const api = () => createApi({ fetch: server.handle, now: () => clock, token: () 
 
 const record = (type = "note_added", payload: Record<string, unknown> = { text: "hi" }) =>
   store.record({ entity_type: "item", entity_id: "tent-1", type, actor_id: "alice", payload });
+
+const note = (seq: number, effective_at = T0 + seq): ServerEvent => ({
+  id: `0100000000000000000000N${String(seq).padStart(3, "0")}`,
+  entity_type: "item",
+  entity_id: "tent-1",
+  type: "note_added",
+  actor_id: "bob",
+  device_id: "other",
+  device_seq: seq,
+  occurred_at: T0,
+  clock_offset: 0,
+  effective_at,
+  received_at: T0,
+  seq,
+  payload: { text: `n${seq}` },
+});
+
+/** A second tab on the same database, which syncs once while the first request matching `path` is out. */
+async function otherTabSyncsDuring(path: string, onReply: () => void) {
+  const other = await Store.open(await openDb("test", factory), () => clock);
+  const real = server.handle;
+  const otherApi = createApi({ fetch: real, now: () => clock, token: () => other.meta.token });
+  let fired = false;
+  server.handle = async (input, init) => {
+    const response = await real(input, init);
+    if (!fired && new URL(String(input), "http://x").pathname === path) {
+      fired = true;
+      onReply();
+      expect(await sync(other, otherApi, () => clock)).toEqual({ ok: true });
+    }
+    return response;
+  };
+}
+
+test("a slower empty pull cannot rewind another tab's cursor", async () => {
+  await sync(store, api(), () => clock);
+  await otherTabSyncsDuring("/sync/pull", () => server.events.push(note(1), note(2)));
+
+  expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
+
+  expect(store.meta.cursor).toBe(2);
+  const fresh = await Store.open(await openDb("test", factory), () => clock);
+  expect(fresh.meta.cursor).toBe(2);
+  expect((store.items["tent-1"]!.notes as unknown[]).length).toBe(2);
+});
+
+test("a bootstrap another tab overtook is dropped, keeping that tab's newer log and cursor", async () => {
+  await sync(store, api(), () => clock);
+  server.logId = "log-two";
+  await otherTabSyncsDuring("/sync/bootstrap", () => server.events.push(note(1)));
+
+  expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
+
+  expect(store.meta.cursor).toBe(1);
+  expect(store.meta.log_id).toBe("log-two");
+  const fresh = await Store.open(await openDb("test", factory), () => clock);
+  expect(fresh.meta.cursor).toBe(1);
+});
 
 test("first run bootstraps, later runs pull in pages until empty", async () => {
   expect(await sync(store, api(), () => clock)).toEqual({ ok: true });
