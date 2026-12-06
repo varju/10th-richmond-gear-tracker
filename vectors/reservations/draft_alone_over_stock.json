@@ -1,0 +1,52 @@
+{
+  "name": "a draft alone asking for more than we have is short, counting named units and not retired ones (FR-RES-59)",
+  "state": {
+    "item": {
+      "tents": {
+        "name": "4-person tent",
+        "generic": true
+      },
+      "t1": {
+        "parent_id": "tents",
+        "number": "1",
+        "status": "in",
+        "holder_id": null
+      },
+      "t2": {
+        "parent_id": "tents",
+        "number": "2",
+        "status": "in",
+        "holder_id": null
+      },
+      "t3": {
+        "parent_id": "tents",
+        "number": "3",
+        "status": "in",
+        "holder_id": null,
+        "retired": true
+      }
+    },
+    "reservation": {}
+  },
+  "draft": {
+    "event": "Cubs",
+    "starts": "2026-10-02",
+    "ends": "2026-10-04",
+    "items": ["t1"],
+    "generics": [
+      {
+        "item_id": "tents",
+        "quantity": 2
+      }
+    ]
+  },
+  "conflicts": [],
+  "over_stock": [
+    {
+      "item_id": "tents",
+      "name": "4-person tent",
+      "wanted": 3,
+      "owned": 2
+    }
+  ]
+}

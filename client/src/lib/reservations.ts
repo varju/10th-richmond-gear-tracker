@@ -170,6 +170,37 @@ export function conflicts(state: State, draft: ReservationInput, excludeId?: str
   });
 }
 
+/** A generic the draft alone asks for more of than we have (FR-RES-59). */
+export interface Shortfall {
+  item_id: string;
+  name: string;
+  wanted: number;
+  owned: number;
+}
+
+const wantedOf = (state: State, draft: ReservationInput, named: string[], genericId: string): number =>
+  named.filter((id) => state.item?.[id]?.parent_id === genericId).length +
+  draft.generics.filter((g) => g.item_id === genericId).reduce((n, g) => n + g.quantity, 0);
+
+/**
+ * Each generic the draft alone asks for more of than we have, by count and by name (FR-RES-59).
+ * Editing a saved event, only a generic it asks more of than `saved` did counts. Twin of `over_stock` in conflicts.py.
+ */
+export function overStock(state: State, draft: ReservationInput, saved?: ReservationInput): Shortfall[] {
+  const named = namedItems(state, draft);
+  const savedNamed = saved ? namedItems(state, saved) : [];
+  return [...genericIdsOf(state, draft)].flatMap((genericId) => {
+    const owned = stockOf(state, genericId);
+    const wanted = wantedOf(state, draft, named, genericId);
+    const worse = !saved || wanted > wantedOf(state, saved, savedNamed, genericId);
+    return wanted > owned && worse ? [{ item_id: genericId, name: nameOf(state, genericId), wanted, owned }] : [];
+  });
+}
+
+/** The sentence the form shows when a draft alone asks for more than we have (FR-RES-60). */
+export const describeOverStock = (short: Shortfall[]): string =>
+  `More than we have: ${short.map((s) => `${s.wanted} × ${s.name}, we have ${s.owned}`).join("; ")}.`;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function shiftIso(date: string, days: number): string {

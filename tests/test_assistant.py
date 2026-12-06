@@ -926,6 +926,53 @@ def test_a_clash_is_named_and_nothing_is_saved(db_path, tools):
     assert len([e for e in logged(db_path) if e["entity_type"] == "reservation"]) == 1
 
 
+def test_an_event_alone_over_stock_is_refused_and_nothing_is_saved(db_path, tools):
+    refused = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=4)])
+    assert refused["saved"] is False
+    assert refused["message"] == "More than we have: 4 × 4-person tent, we have 3."
+    assert refused["clashes"] == []
+    assert refused["over_stock"] == [{"item_id": tools["tents"], "name": "4-person tent", "wanted": 4, "owned": 3}]
+    assert [e for e in logged(db_path) if e["entity_type"] == "reservation"] == []
+
+    made = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)])
+    assert made["saved"] is True
+    made = made["reservation_id"]
+    over = assistant.add_to_reservation(made, tools["t1"])
+    assert over["saved"] is False
+    assert over["over_stock"][0]["wanted"] == 4
+    assert "4-person tent #1" not in str(assistant.get_reservation(made)["to_pack"])
+
+
+def test_an_event_already_over_stock_can_be_edited_unless_it_asks_for_more(tools):
+    made = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)])
+    made = made["reservation_id"]
+    assistant.retire_item(tools["t3"])
+
+    renamed = assistant.update_reservation(made, event="Fall Camp 2")
+    assert renamed["saved"] is True
+    assert assistant.get_reservation(made)["event"] == "Fall Camp 2"
+
+    raised = assistant.add_to_reservation(made, tools["tents"], quantity=4)
+    assert raised["saved"] is False
+    assert raised["over_stock"] == [{"item_id": tools["tents"], "name": "4-person tent", "wanted": 4, "owned": 2}]
+
+
+def test_over_stock_is_named_before_a_clash(tools):
+    first = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)])
+    assert first["saved"] is True
+
+    refused = assistant.create_reservation(
+        event="Cub camp",
+        starts="2099-10-03",
+        ends="2099-10-03",
+        generics=[assistant.GenericLine(item_id=tools["tents"], quantity=4)],
+    )
+    assert refused["saved"] is False
+    assert refused["clashes"] == []
+    assert refused["message"].startswith("More than we have:")
+    assert "Fall Camp" not in refused["message"]
+
+
 def test_a_generic_over_stock_clashes_on_the_way_in(tools):
     assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=2)])
     fits = assistant.create_reservation(

@@ -123,6 +123,29 @@ test("an item named in two overlapping reservations is a conflict, named by even
   expect(other).toEqual([]);
 });
 
+test("a draft alone over stock is short, counting named units with the count, not retired ones (FR-RES-59)", async () => {
+  const f = await fixture();
+  await act.retireItem(store, f.t3);
+  const draft = { ...fall, event: "Cubs", items: [f.t1], generics: [{ item_id: f.tents, quantity: 1 }] };
+  expect(res.overStock(store.state, draft)).toEqual([]);
+
+  const short = res.overStock(store.state, { ...draft, generics: [{ item_id: f.tents, quantity: 2 }] });
+  expect(short).toEqual([{ item_id: f.tents, name: "4-person tent", wanted: 3, owned: 2 }]);
+  expect(res.describeOverStock(short)).toBe("More than we have: 3 × 4-person tent, we have 2.");
+});
+
+test("an edit is short only where it asks for more than the saved event did (FR-RES-61)", async () => {
+  const f = await fixture();
+  const saved = { ...fall, event: "Cubs", items: [], generics: [{ item_id: f.tents, quantity: 3 }] };
+  await act.retireItem(store, f.t3);
+  expect(res.overStock(store.state, { ...saved, event: "Cubs 2" }, saved)).toEqual([]);
+  expect(res.overStock(store.state, { ...saved, generics: [{ item_id: f.tents, quantity: 2 }] }, saved)).toEqual([]);
+  expect(res.overStock(store.state, { ...saved, items: [f.t1] }, saved)).toEqual([
+    { item_id: f.tents, name: "4-person tent", wanted: 4, owned: 2 },
+  ]);
+  expect(res.overStock(store.state, saved)).toHaveLength(1);
+});
+
 test("a generic conflicts when demand across the dates exceeds its units (FR-RES-15)", async () => {
   const f = await fixture();
   // Fall Camp names one tent and wants one more of the generic: two of three.

@@ -54,15 +54,15 @@ small.
 
 Code: [`receive`, `bootstrap` and `trim`](../client/src/lib/store.ts), [request cursor](../client/src/lib/sync.ts).
 
-### An event can reserve more than we own
+### A saved event over stock shows no warning
 
-Bug. A shortage is reported only against other bookings, so a single event asking for more of a generic than we own
-saves with no warning.
+Bug. An event can end up asking for more than we own after it is saved: a unit retired, a stack written off, or a save
+from an older app build or an offline phone. The event page and `get_reservation` list only clashes, so nobody sees it
+until the locker.
 
-**Decided:** refuse to save when the draft alone needs more than are owned, as a clash is refused, in the app and the
-assistant. The message names what we own, not another event.
+**Considered:** show `overStock` on the event page and return `over_stock` from `get_reservation`.
 
-Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
+Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
 
 ### One search screen for Home and All items
 

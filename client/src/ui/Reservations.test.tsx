@@ -419,6 +419,47 @@ test("the page shows the gear, opens packing on the scan screen without touching
   expect(res.reservations(store.state)).toEqual([]);
 });
 
+test("an event that alone asks for more than we have is refused, naming what we have (FR-RES-59, FR-RES-60)", async () => {
+  const cub = await res.createReservation(store, {
+    event: "Cub camp",
+    starts: "2026-11-01",
+    ends: "2026-11-02",
+    items: [],
+    generics: [{ item_id: tents, quantity: 1 }],
+  });
+  navigate(`/events/${cub}/edit`);
+  renderInShell(<ReservationForm store={store} id={cub} />);
+
+  await user.clear(screen.getByLabelText("How many 4-person tent"));
+  await user.type(screen.getByLabelText("How many 4-person tent"), "3");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("More than we have: 3 × 4-person tent, we have 2.");
+  expect(res.reservation(store.state, cub)?.generics).toEqual([{ item_id: tents, quantity: 1 }]);
+
+  await user.clear(screen.getByLabelText("How many 4-person tent"));
+  await user.type(screen.getByLabelText("How many 4-person tent"), "2");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(res.reservation(store.state, cub)?.generics).toEqual([{ item_id: tents, quantity: 2 }]));
+});
+
+test("an event already over stock can still be renamed (FR-RES-61)", async () => {
+  const cub = await res.createReservation(store, {
+    event: "Cub camp",
+    starts: "2026-11-01",
+    ends: "2026-11-02",
+    items: [],
+    generics: [{ item_id: tents, quantity: 2 }],
+  });
+  await act.retireItem(store, t2);
+  navigate(`/events/${cub}/edit`);
+  renderInShell(<ReservationForm store={store} id={cub} />);
+
+  await user.clear(screen.getByLabelText("Event"));
+  await user.type(screen.getByLabelText("Event"), "Cub camp 2");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(res.reservation(store.state, cub)?.event).toBe("Cub camp 2"));
+});
+
 test("two camps saved on two devices are named against each other on the page (FR-RES-05)", async () => {
   // Nothing checked this one, as if it came in a sync from another device.
   await res.createReservation(store, {

@@ -5,7 +5,7 @@ near-clash rules that do not (yet) have their own shared vectors.
 
 from __future__ import annotations
 
-from gear_tracker.conflicts import conflicts, nearby
+from gear_tracker.conflicts import conflicts, describe_over_stock, nearby, over_stock
 
 
 def _tents_state() -> dict:
@@ -46,6 +46,56 @@ def test_a_pool_conflicts_against_what_it_owns_not_a_count_of_units():
 
     too_many = conflicts(state, {**draft, "generics": [{"item_id": "bowls", "quantity": 5}]})
     assert too_many == [{"id": "r-fall", "event": "Fall Camp", "detail": "11 × Bowls, we have 10"}]
+
+
+def test_over_stock_names_each_short_line_with_what_we_have():
+    state = {
+        "item": {
+            "tents": {"name": "4-person tent", "generic": True},
+            "t1": {"parent_id": "tents", "number": "1", "status": "in", "holder_id": None},
+            "t2": {"parent_id": "tents", "number": "2", "status": "in", "holder_id": None},
+            "bowls": {"name": "Bowls", "generic": True, "pool": True, "pool_in": 10, "pool_out": {}},
+        },
+        "reservation": {},
+    }
+    draft = {"event": "Cubs", "starts": "2026-10-02", "ends": "2026-10-04", "items": []}
+
+    short = over_stock(
+        state,
+        {**draft, "generics": [{"item_id": "tents", "quantity": 3}, {"item_id": "bowls", "quantity": 12}]},
+    )
+    assert short == [
+        {"item_id": "tents", "name": "4-person tent", "wanted": 3, "owned": 2},
+        {"item_id": "bowls", "name": "Bowls", "wanted": 12, "owned": 10},
+    ]
+    assert describe_over_stock(short) == "More than we have: 3 × 4-person tent, we have 2; 12 × Bowls, we have 10."
+
+    fits = {**draft, "generics": [{"item_id": "tents", "quantity": 2}, {"item_id": "bowls", "quantity": 10}]}
+    assert over_stock(state, fits) == []
+
+
+def test_an_edit_is_short_only_where_it_asks_for_more_than_the_saved_event():
+    state = {
+        "item": {
+            "tents": {"name": "4-person tent", "generic": True},
+            "t1": {"parent_id": "tents", "number": "1", "status": "in", "holder_id": None},
+            "t2": {"parent_id": "tents", "number": "2", "status": "in", "holder_id": None},
+        },
+        "reservation": {},
+    }
+    saved = {
+        "event": "Cubs",
+        "starts": "2026-10-02",
+        "ends": "2026-10-04",
+        "items": [],
+        "generics": [{"item_id": "tents", "quantity": 3}],
+    }
+    assert over_stock(state, {**saved, "event": "Cubs 2"}, saved) == []
+    assert over_stock(state, {**saved, "generics": [{"item_id": "tents", "quantity": 2}]}, saved) == []
+    assert over_stock(state, {**saved, "items": ["t1"]}, saved) == [
+        {"item_id": "tents", "name": "4-person tent", "wanted": 4, "owned": 2}
+    ]
+    assert over_stock(state, saved) != []
 
 
 def test_a_draft_naming_only_a_unit_is_still_checked_against_the_generics_stock():

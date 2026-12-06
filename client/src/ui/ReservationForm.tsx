@@ -4,8 +4,10 @@ import { compareNames, homeLabel, nameOf, rows, type Row } from "../lib/inventor
 import {
   conflicts,
   createReservation,
+  describeOverStock,
   nearby,
   nearbyLabel,
+  overStock,
   reservation,
   type ReservationInput,
   updateReservation,
@@ -124,7 +126,12 @@ export function ReservationForm({ store, id, from }: Props) {
       setFault("ends");
       return null;
     }
-    // Blocked here, on this device's state (FR-RES-05). Two devices offline can both save; the page names the clash.
+    // Blocked here, on this device's state (FR-RES-05, FR-RES-59, FR-RES-61). Two devices offline can both save a clash; the page names it.
+    const short = overStock(state, values, id ? reservation(state, id) : undefined);
+    if (short.length > 0) {
+      setError(describeOverStock(short));
+      return null;
+    }
     const clashes = conflicts(state, values, id);
     if (clashes.length > 0) {
       setError(`Already reserved for ${clashes.map((c) => `${c.event} (${c.detail})`).join("; ")}.`);

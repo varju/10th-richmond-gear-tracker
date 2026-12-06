@@ -1,4 +1,5 @@
-"""Reservation clashes: what a draft cannot share its dates with (FR-RES-05, FR-RES-15).
+"""Reservation clashes: what a draft cannot share its dates with (FR-RES-05, FR-RES-15),
+and what a draft alone asks for more of than we have (FR-RES-59).
 
 This runs twice, here and in TypeScript on the device (client/src/lib/reservations.ts).
 The shared vectors under vectors/reservations/ are the contract, the same
@@ -99,6 +100,34 @@ def conflicts(state: State, draft: Draft, exclude_id: str | None = None) -> list
 def describe(clashes: list[dict[str, str]]) -> str:
     """The sentence the app shows when it refuses to save (FR-RES-05). The assistant says the same thing."""
     return "Already reserved for " + "; ".join(f"{c['event']} ({c['detail']})" for c in clashes) + "."
+
+
+def _wanted(state: State, draft: Draft, named: list[str], generic_id: str) -> int:
+    return sum(1 for i in named if (views.item(state, i) or {}).get("parent_id") == generic_id) + sum(
+        line["quantity"] for line in draft.get("generics") or [] if line["item_id"] == generic_id
+    )
+
+
+def over_stock(state: State, draft: Draft, saved: Draft | None = None) -> list[dict[str, Any]]:
+    """Each generic the draft alone asks for more of than we have, by count and by name (FR-RES-59).
+    Editing a saved event, only a generic it asks more of than `saved` did counts.
+    Twin of overStock in reservations.ts."""
+    named = views.named_items(state, draft)
+    saved_named = views.named_items(state, saved) if saved else []
+    short = []
+    for generic_id in _generic_ids_of(state, draft):
+        owned = _owned(state, generic_id)
+        wanted = _wanted(state, draft, named, generic_id)
+        if wanted > owned and (saved is None or wanted > _wanted(state, saved, saved_named, generic_id)):
+            short.append(
+                {"item_id": generic_id, "name": views.name_of(state, generic_id), "wanted": wanted, "owned": owned}
+            )
+    return short
+
+
+def describe_over_stock(short: list[dict[str, Any]]) -> str:
+    """The sentence the app shows when a draft alone asks for more than we have (FR-RES-60)."""
+    return "More than we have: " + "; ".join(f"{s['wanted']} × {s['name']}, we have {s['owned']}" for s in short) + "."
 
 
 def _shift(iso: str, days: int) -> str:

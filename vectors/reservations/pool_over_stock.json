@@ -1,0 +1,38 @@
+{
+  "name": "a pool is short against what it owns, out or in (FR-RES-59)",
+  "state": {
+    "item": {
+      "bowls": {
+        "name": "Bowls",
+        "generic": true,
+        "pool": true,
+        "pool_in": 6,
+        "pool_out": {
+          "alice": 4
+        }
+      }
+    },
+    "reservation": {}
+  },
+  "draft": {
+    "event": "Cubs",
+    "starts": "2026-10-02",
+    "ends": "2026-10-04",
+    "items": [],
+    "generics": [
+      {
+        "item_id": "bowls",
+        "quantity": 11
+      }
+    ]
+  },
+  "conflicts": [],
+  "over_stock": [
+    {
+      "item_id": "bowls",
+      "name": "Bowls",
+      "wanted": 11,
+      "owned": 10
+    }
+  ]
+}

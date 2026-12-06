@@ -295,7 +295,11 @@ def _clean_draft(draft: dict[str, Any]) -> dict[str, Any]:
 
 
 def _refused(state: dict[str, Any], draft: dict[str, Any], exclude_id: str | None) -> dict[str, Any] | None:
-    """The app refuses to save a clashing reservation and names it (FR-RES-05). So does this (FR-MCP-06)."""
+    """Refuse as the app does: over stock (FR-RES-59, FR-RES-61), then a clash (FR-RES-05). FR-MCP-06."""
+    saved = (state.get("reservation") or {}).get(exclude_id) if exclude_id else None
+    short = clashes.over_stock(state, draft, saved)
+    if short:
+        return {"saved": False, "message": clashes.describe_over_stock(short), "clashes": [], "over_stock": short}
     found = clashes.conflicts(state, draft, exclude_id)
     if not found:
         return None
@@ -303,6 +307,7 @@ def _refused(state: dict[str, Any], draft: dict[str, Any], exclude_id: str | Non
         "saved": False,
         "message": clashes.describe(found),
         "clashes": [{"reservation_id": c["id"], "event": c["event"], "detail": c["detail"]} for c in found],
+        "over_stock": [],
     }
 
 
@@ -780,6 +785,7 @@ def create_reservation(
     `items` names particular gear by id; `generics` asks for a quantity of
     something the group owns several of. A clash with another camp on the same
     days is refused and named, as the app refuses it (FR-RES-05).
+    So is one that alone asks for more than we have (FR-RES-59).
     """
     with _open() as (conn, who):
         state = _state(conn)
@@ -837,7 +843,7 @@ def add_to_reservation(reservation_id: str, item_id: str, quantity: StrictInt | 
     Without `quantity` the item joins by name. With it, `item_id` must be
     something the group owns several of, and the line asks for that many
     (FR-RES-13). One line at a time, so two people adding gear offline both land
-    (FR-RES-07).
+    (FR-RES-07). Refused if the line asks for more than we have (FR-RES-61).
     """
     with _open() as (conn, who):
         state = _state(conn)
@@ -974,7 +980,10 @@ def cancel_reservation(reservation_id: str) -> dict[str, Any]:
 
 
 def duplicate_reservation(reservation_id: str, event: str, starts: IsoDate, ends: IsoDate) -> dict[str, Any]:
-    """Book the same gear again on new days (FR-RES-10). Last year's list, this year's camp."""
+    """Book the same gear again on new days (FR-RES-10). Last year's list, this year's camp.
+
+    Refused if it asks for more than we have now (FR-RES-59), or clashes (FR-RES-05).
+    """
     with _open() as (conn, who):
         state = _state(conn)
         source = _reservation(state, reservation_id)

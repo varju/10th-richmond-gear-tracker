@@ -8,7 +8,7 @@ import { hasOpenConflict, openConflicts, reviewConflict } from "./conflicts";
 import { openDb } from "./db";
 import * as mv from "./movement";
 import type { State } from "./replay";
-import { type Conflict, conflicts, type ReservationInput } from "./reservations";
+import { type Conflict, conflicts, overStock, type ReservationInput, type Shortfall } from "./reservations";
 import { Store } from "./store";
 
 // Two devices, offline, both check out one tent (FR-OFF-10). Replay queues it; this decides when it is settled.
@@ -113,7 +113,9 @@ interface ClashVector {
   state: State;
   draft: ReservationInput;
   exclude?: string;
+  saved?: ReservationInput;
   conflicts: Conflict[];
+  over_stock?: Shortfall[];
 }
 
 const dir = join(import.meta.dirname, "../../../vectors/reservations/");
@@ -124,6 +126,10 @@ const vectors = readdirSync(dir)
 describe("shared reservation vectors", () => {
   test.each(vectors)("%s", (_file, vector) => {
     expect(conflicts(vector.state, vector.draft, vector.exclude)).toStrictEqual(vector.conflicts);
+  });
+
+  test.each(vectors)("%s: short only where the draft alone is", (_file, vector) => {
+    expect(overStock(vector.state, vector.draft, vector.saved)).toStrictEqual(vector.over_stock ?? []);
   });
 
   test("there are vectors to run", () => {
