@@ -2,8 +2,9 @@
 
 Creating the first Admin (FR-USR-13), seeding a fresh instance from its config
 file, loading test data into an empty one, exporting and importing the
-inventory as a spreadsheet, and getting back in when every Admin has lost
-their password or their role, or is locked out by wrong passwords.
+inventory as a spreadsheet, giving a restored database a new log id, and
+getting back in when every Admin has lost their password or their role, or is
+locked out by wrong passwords.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import getpass
 import sys
 from pathlib import Path
 
-from gear_tracker import accounts, derived, inventory, inventory_csv, seed
+from gear_tracker import accounts, derived, inventory, inventory_csv, seed, sync
 from gear_tracker.db import open_db
 from gear_tracker.errors import ApiError
 from gear_tracker.migrate import migrate
@@ -63,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     do_import.add_argument("--dry-run", action="store_true", help="show what would change, and write nothing")
 
     sub.add_parser("rebuild", help="throw away the derived-state cache and replay the whole log")
+    sub.add_parser("new-log", help="give a restored database a new log id, so devices start again from a snapshot")
 
     args = parser.parse_args(argv)
     migrate(args.db)
@@ -131,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "rebuild":
                 count = derived.rebuild(conn)
                 print(f"rebuilt {count} {'entity' if count == 1 else 'entities'}")
+            elif args.command == "new-log":
+                print(f"new log id {sync.new_log_id(conn)}")
             else:
                 user_id = accounts.user_id_of(conn, args.email)
                 if user_id is None:

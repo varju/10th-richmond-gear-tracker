@@ -7,6 +7,7 @@ device can re-measure its clock offset (NFR-DATA-13).
 from __future__ import annotations
 
 import logging
+import secrets
 import sqlite3
 from dataclasses import asdict, dataclass
 from functools import partial
@@ -60,10 +61,17 @@ def _require_active(principal: Principal) -> None:
 def log_id(conn: sqlite3.Connection) -> str:
     """This log's identity, set when the database was created (migration 0007).
 
-    A device holds the one its snapshot came from. A different one means a
+    A restore replaces it (`new_log_id`). A device holds the one its snapshot came from. A different one means a
     different log, whatever the cursor says.
     """
     return str(conn.execute("SELECT value FROM meta WHERE key = 'log_id'").fetchone()[0])
+
+
+def new_log_id(conn: sqlite3.Connection) -> str:
+    """A restored log hands out again sequence numbers devices already hold."""
+    new = secrets.token_hex(16)
+    conn.execute("UPDATE meta SET value = ? WHERE key = 'log_id'", (new,))
+    return new
 
 
 def bootstrap(conn: sqlite3.Connection, principal: Principal, now: int | None = None) -> dict[str, Any]:

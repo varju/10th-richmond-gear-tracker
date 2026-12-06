@@ -158,8 +158,9 @@ time cursor skips work silently. `seq` cannot. Pull returns `seq > cursor`, orde
 
 A cursor the server can no longer honour — older than retention, or from a database that was restored — gets an answer
 that says so (HTTP 410, `re-bootstrap`), and the device bootstraps again. A cursor alone cannot tell a replaced database
-from the same one, so the log carries a random `log_id`, set when the database is created and kept through a restore.
-The device sends the id its snapshot came from, and a cursor from a different log gets the same 410.
+from the same one, so the log carries a random `log_id`, set when the database is created and replaced after a restore,
+because a restored log hands out again sequence numbers devices already hold. The device sends the id its snapshot came
+from, and a cursor from a different log gets the same 410.
 
 An event can also land behind what a device already has: a phone that syncs on Sunday delivers Friday's edit to a tent
 another phone changed on Saturday. A device replays the events it holds in order, so if it holds Saturday's change as an

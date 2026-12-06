@@ -13,7 +13,7 @@ from gear_tracker.cli import main
 from gear_tracker.db import open_db
 from gear_tracker.errors import Locked, Unauthorized
 from gear_tracker.events import append_server, in_replay_order
-from gear_tracker.sync import Principal
+from gear_tracker.sync import Principal, log_id
 
 
 def run(monkeypatch, capsys, *args, stdin=""):
@@ -240,6 +240,25 @@ def test_rebuild_backfills_a_derived_field_added_after_the_fact(tmp_path, monkey
         rebuilt = derived.get_entity(conn, "user", user_id)
         assert rebuilt is not None
         assert rebuilt["deactivated_at"] == deactivated_at
+
+
+def test_new_log_gives_the_database_a_new_log_id(tmp_path, monkeypatch, capsys):
+    db = with_admin(tmp_path, monkeypatch, capsys)
+    with open_db(db) as conn:
+        before = log_id(conn)
+
+    code, out, err = run(monkeypatch, capsys, "--db", str(db), "new-log")
+    assert code == 0, err
+    with open_db(db) as conn:
+        after = log_id(conn)
+    assert out.strip() == f"new log id {after}"
+    assert after != before
+    assert len(after) == 32 and after == after.lower()
+    int(after, 16)
+
+    run(monkeypatch, capsys, "--db", str(db), "new-log")
+    with open_db(db) as conn:
+        assert log_id(conn) != after
 
 
 def test_unlock_ends_a_lock_from_the_keyboard(tmp_path, monkeypatch, capsys):

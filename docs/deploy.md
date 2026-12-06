@@ -295,11 +295,15 @@ reading.
 **Off the machine.** `GEAR_DATA` sits on a filesystem that snapshots hourly and is copied off-site every two weeks, so
 each nightly file rides along with no second tool (NFR-DATA-06). Worth knowing what that buys: the hourly snapshots
 cover everything short of losing the machine, and losing the machine outright could cost up to two weeks. If that stops
-being acceptable, the fix is a nightly push of `GEAR_DATA/backups` somewhere else, not a change to any of this.
+being acceptable, the fix is a nightly push of `GEAR_DATA/backups` somewhere else, not a change to any of this. Putting
+a snapshot back is a restore too: follow all of "Restoring" below, with the snapshot's `gear.db` and its `-wal` in place
+of the nightly file, and do not copy `gear.db` alone.
 
 ## Restoring
 
 Rehearse it once before real use, not on the day you need it (NFR-DATA-07).
+
+Run `gear-admin new-log` after putting back an older copy of `gear.db`, whatever its source: a backup or a snapshot.
 
 ```sh
 docker stop gear-tracker
@@ -310,6 +314,10 @@ cd "$GEAR_DATA"
 mv gear.db gear.db.before-restore
 rm -f gear.db-wal gear.db-shm
 gunzip --stdout backups/gear-20260901-030000.db.gz > gear.db
+
+# A new log id, so every phone starts again from this database instead of
+# trusting a cursor from the history you just replaced.
+docker run --rm --volume "$GEAR_DATA":/data --entrypoint gear-admin "$(docker inspect -f '{{.Config.Image}}' gear-tracker)" --db /data/gear.db new-log
 
 docker start gear-tracker
 docker exec gear-tracker python -c \
@@ -322,8 +330,8 @@ Photos are not in the snapshot. They are the files under `photos/`, and a photo 
 deleted, so the ones on disk are the ones the restored database names, plus any uploaded after the snapshot. Nothing to
 do; leave the directory alone.
 
-Keep `gear.db.before-restore` until you are sure. Nothing else has to be told: phones whose cursor is now ahead of the
-log are asked to bootstrap again, and they do it at their next sync.
+Keep `gear.db.before-restore` until you are sure. Nothing else has to be told: the new log id sends every phone back for
+a fresh copy at its next sync, after it sends what it had not sent yet.
 
 What a restore costs is everything recorded between the snapshot and the failure. Phones re-send what they never managed
 to send, but not what the server had already accepted and then lost.
@@ -352,7 +360,8 @@ change (NFR-MAINT-05).
 
 1. On the old machine, take a snapshot with `gear-backup` as above, then `docker stop gear-tracker` so nothing is
    mid-write.
-2. Copy `GEAR_DATA` to the new machine, `photos/` included. Install Docker there if it is not already running.
+2. Copy `GEAR_DATA` to the new machine, `photos/` included. This is the live database, so do not run `new-log`. Install
+   Docker there if it is not already running.
 3. On your laptop, point `.envrc` at the new host: `DOCKER_HOST`, the certificates, `GEAR_DATA`, `GEAR_PORT`,
    `GEAR_BASE`, and `GEAR_DEPLOY` if the host runs the app beside other things.
 4. `make deploy`. Migrations run on start, so a newer image against an older file needs no extra step.

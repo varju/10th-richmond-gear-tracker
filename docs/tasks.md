@@ -28,17 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A restored database reuses cursors
-
-A restore preserves `log_id`. Pull detects it only while a device's cursor is ahead of the restored log. If new writes
-have already reused that sequence, the server accepts the cursor and skips the replacement events at or below it. The
-device can keep records from the abandoned history or miss new ones. In a temporary database, restoring and writing back
-to the old cursor gave a successful empty page from pull while the server held a different item name.
-
-**Considered:** rotate the log generation as part of restore, or bind cursors to the event that occupied the sequence.
-
-Code: [Log checks](../src/gear_tracker/sync.py), [restore procedure](../docs/deploy.md).
-
 ## A failed follow-up is never retried
 
 When an event is stored but its follow-up fails, the failure is logged and nothing runs it again. A resend finds the

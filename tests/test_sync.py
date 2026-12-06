@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import gzip
+
 import pytest
 
-from gear_tracker import derived, events
-from gear_tracker.db import connect
+from gear_tracker import backup, cli, derived, events
+from gear_tracker.db import connect, open_db
 from gear_tracker.derived import snapshot
 from gear_tracker.errors import LateEvent
 from gear_tracker.flags import list_flags
@@ -582,6 +584,28 @@ def test_a_cursor_from_this_log_is_honoured(db):
     assert len(pull(db, ALICE, cursor=0, now=T0, log=mine)["events"]) == 1
     # A device that has not learned the log id yet is still served.
     assert len(pull(db, ALICE, cursor=0, now=T0)["events"]) == 1
+
+
+def test_a_restored_log_turns_away_a_cursor_its_new_writes_caught_up_with(db, db_path, tmp_path):
+    """A cursor from the history a restore threw away must not be served the new history's tail."""
+    push(db, ALICE, batch(ALICE, own(ALICE, device_seq=1)), now=T0)
+    archive = backup.backup(db_path, tmp_path / "backups")
+    lost = {"field": "name", "value": "Lost", "old": None}
+    push(db, ALICE, batch(ALICE, own(ALICE, device_seq=2, payload=lost)), now=T0)
+    seen = pull(db, BOB, cursor=0, now=T0)
+    assert seen["cursor"] == 2
+
+    restored = tmp_path / "restored.db"
+    with gzip.open(archive, "rb") as raw:
+        restored.write_bytes(raw.read())
+    assert cli.main(["--db", str(restored), "new-log"]) == 0
+
+    with open_db(restored) as conn:
+        tarp = {"field": "name", "value": "Tarp", "old": None}
+        push(conn, ALICE, batch(ALICE, own(ALICE, device_seq=3, payload=tarp)), now=T0)
+        assert conn.execute("SELECT max(seq) FROM events").fetchone()[0] == seen["cursor"]
+        with pytest.raises(Rebootstrap, match="different database"):
+            pull(conn, BOB, cursor=seen["cursor"], now=T0, log=seen["log_id"])
 
 
 def test_every_sync_result_carries_the_log_id(db):

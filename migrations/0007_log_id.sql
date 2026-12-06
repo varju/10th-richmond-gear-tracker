@@ -5,6 +5,7 @@
 -- device has no snapshot for, which is what left screens full of
 -- "(unknown item)" after the server database was replaced.
 --
--- A restore from backup keeps the id, which is right: same log.
+-- A restore from backup gets a new id (gear-admin new-log): the restored log
+-- hands out again sequence numbers devices already hold.
 
 INSERT INTO meta (key, value) VALUES ('log_id', lower(hex(randomblob(16))));
