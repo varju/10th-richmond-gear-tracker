@@ -59,7 +59,8 @@ Code: [`receive`, `bootstrap` and `trim`](../client/src/lib/store.ts), [request 
 Bug. A shortage is reported only against other bookings, so a single event asking for more of a generic than we own
 saves with no warning.
 
-**Considered:** refuse or warn when the draft alone needs more than are owned, on both sides.
+**Decided:** refuse to save when the draft alone needs more than are owned, as a clash is refused, in the app and the
+assistant. The message names what we own, not another event.
 
 Code: [Client](../client/src/lib/reservations.ts), [server](../src/gear_tracker/conflicts.py).
 
