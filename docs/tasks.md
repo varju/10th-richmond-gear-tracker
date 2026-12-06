@@ -482,16 +482,6 @@ on glob 14 or later.
 In `pyproject.toml`, the comment "Pinned to the major: FastMCP became MCPServer…" sits above `icalendar`. Move it above
 `mcp`.
 
-## Recurring calendar events lose their time zone
-
-`_occurrences` in `src/gear_tracker/calendars.py` builds the rule from `DTSTART:` text, which drops the TZID, so
-`rrulestr` returns naive times:
-
-- A weekly event with `DTSTART;TZID=...` raises a naive/aware TypeError in `between()`, and the feed refresh fails.
-- A floating start with `UNTIL=...Z` is rejected, and only the first occurrence is kept.
-
-**Fix:** pass `dtstart=` to `rrulestr` instead of putting it in the text.
-
 ## Upgrade @testing-library/jest-dom to 8
 
 Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
