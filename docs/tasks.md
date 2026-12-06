@@ -477,3 +477,10 @@ released though the phone was told its bind worked.
 order on the same code; fix any hits by hand.
 
 Code: [Binding rules](../src/gear_tracker/sync.py).
+
+## Client tests flake under load
+
+`make check` failed once each on `Scan.test.tsx` ("with ?for= a second code read right after the first is not bound")
+and `Weighing.test.tsx`; both passed on rerun. Neither is one of the two known timing flakes.
+
+**Considered:** none yet.
