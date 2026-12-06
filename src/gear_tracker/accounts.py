@@ -415,7 +415,8 @@ def _immediate[T](conn: sqlite3.Connection, work: Callable[[], T]) -> T:
         out = work()
         conn.execute("COMMIT")
     except BaseException:
-        conn.execute("ROLLBACK")
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
         raise
     return out
 
@@ -849,20 +850,16 @@ def _guard_last_admin(conn: sqlite3.Connection, user_id: str, message: str = "th
 def _change_email(conn: sqlite3.Connection, user_id: str, email: str) -> None:
     """Email is credential, not entity state (see accounts.py's docstring): it lives only in `accounts`,
     updated in place, never as a log event. So it never reaches a device, and this write carries no old
-    value the way `_change` does — the row itself is not history.
+    value the way `_change` does — the row itself is not history. The caller holds the transaction.
     """
     email = email.lower()
-
-    def work() -> None:
-        if email_of(conn, user_id) == email:
-            return
-        try:
-            conn.execute("UPDATE accounts SET email = ? WHERE user_id = ?", (email, user_id))
-        except sqlite3.IntegrityError:
-            raise Conflict("an account with that email already exists") from None
-        _drop_links(conn, user_id)
-
-    _immediate(conn, work)
+    if email_of(conn, user_id) == email:
+        return
+    try:
+        conn.execute("UPDATE accounts SET email = ? WHERE user_id = ?", (email, user_id))
+    except sqlite3.IntegrityError:
+        raise Conflict("an account with that email already exists") from None
+    _drop_links(conn, user_id)
 
 
 def edit_user(conn: sqlite3.Connection, who: Principal, user_id: str, body: UserEdit, now: int | None = None) -> None:
@@ -873,10 +870,15 @@ def edit_user(conn: sqlite3.Connection, who: Principal, user_id: str, body: User
     if body.name is None and body.email is None:
         raise BadRequest("say what to change")
     now = now_ms() if now is None else now
-    if body.name is not None:
-        _change(conn, who.user_id, user_id, "name", body.name, now)
-    if body.email is not None:
-        _change_email(conn, user_id, body.email)
+
+    def work() -> None:
+        # One transaction: a refused email must not leave the name change behind.
+        if body.name is not None:
+            _change(conn, who.user_id, user_id, "name", body.name, now)
+        if body.email is not None:
+            _change_email(conn, user_id, body.email)
+
+    _immediate(conn, work)
 
 
 def set_role(conn: sqlite3.Connection, who: Principal, user_id: str, role: Role, now: int | None = None) -> None:

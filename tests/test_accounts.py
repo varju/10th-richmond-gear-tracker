@@ -655,6 +655,15 @@ def test_an_email_clash_is_a_conflict(db, admin):
     assert accounts.email_of(db, user_id) == "bea@example.org"
 
 
+def test_a_refused_email_keeps_the_old_name(db, admin):
+    user_id, _ = invite(db, admin)
+    before = db.execute("SELECT count(*) FROM events").fetchone()[0]
+    with pytest.raises(Conflict, match="email"):
+        accounts.edit_user(db, admin, user_id, accounts.UserEdit(name="Beatrice", email="Alex@Example.org"), now=T0)
+    assert accounts.get_user(db, user_id)["name"] == "Bea"
+    assert db.execute("SELECT count(*) FROM events").fetchone()[0] == before
+
+
 def test_a_no_op_email_change_writes_nothing(db, admin):
     user_id, _ = invite(db, admin)
     before = db.execute("SELECT count(*) FROM events").fetchone()[0]

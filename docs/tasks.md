@@ -28,14 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A refused email change keeps the new name
-
-Saving a new name with an email another account uses reports an error, but the name change is already logged and syncs.
-
-**Considered:** make both changes in one transaction.
-
-Code: [`edit_user`](../src/gear_tracker/accounts.py).
-
 ## A busy database counts a right password as wrong
 
 Sign-in counts each attempt before checking it. If opening the session then fails on a busy database, the count stays.
