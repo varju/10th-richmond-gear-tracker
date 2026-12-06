@@ -84,16 +84,6 @@ the same search.
 Code: [`Home`](../client/src/ui/Home.tsx), [`Inventory`](../client/src/ui/Inventory.tsx),
 [`Filters`](../client/src/ui/Filters.tsx).
 
-### Find late sticker changes stored before the fix
-
-Chore. Binds and releases accepted before the late-bind check may sit in the log out of order. Replay can then show a
-code released though the phone was told its bind worked.
-
-**Considered:** a one-off query on production for a bind or release whose `received_at` order differs from its replay
-order on the same code; fix any hits by hand.
-
-Code: [Binding rules](../src/gear_tracker/sync.py).
-
 ### Client tests flake under load
 
 Chore. `make check` failed once each on `Scan.test.tsx` ("with ?for= a second code read right after the first is not
