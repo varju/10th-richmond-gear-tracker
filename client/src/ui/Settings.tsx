@@ -37,6 +37,7 @@ export function Settings({ store, shell }: Props) {
             <RouteLink to="/settings/group">General</RouteLink>
             <RouteLink to="/settings/mail">Mail</RouteLink>
             <RouteLink to="/settings/calendars">Calendars</RouteLink>
+            <RouteLink to="/settings/backups">Backups</RouteLink>
             <RouteLink to="/settings/locations">Locations</RouteLink>
             <RouteLink to="/settings/categories">Categories</RouteLink>
             <RouteLink to="/settings/codes">Print QR codes</RouteLink>

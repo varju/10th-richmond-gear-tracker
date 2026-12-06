@@ -41,6 +41,7 @@ from gear_tracker import (
     labels,
     mail,
     notify,
+    offsite,
     privacy,
     sync,
 )
@@ -332,11 +333,14 @@ def create_app(
         # tests: a fresh database has no feeds, so each tick finds nothing to fetch, and the
         # thread stops the moment this context manager exits.
         stop_calendar_refresh = calendars.start_background_refresh(db_path)
+        # A fresh database has no off-site report, so that check does nothing.
+        stop_offsite_check = offsite.start_background_check(db_path)
         try:
             async with mcp.session_manager.run():
                 yield
         finally:
             stop_calendar_refresh()
+            stop_offsite_check()
 
     app = GearApp(title="Gear Tracker", lifespan=lifespan)
     app.router.routes.append(assistant.route(mcp))
@@ -753,6 +757,19 @@ def create_app(
         """The Refresh now button: fetch every feed again, on the spot."""
         accounts._require_admin(who)
         return stamped({"feeds": calendars.refresh_all(conn)})
+
+    # --- backups (Admins) -----------------------------------------------------------------
+
+    @app.get("/backups")
+    def backups(conn: Db, who: Who) -> dict[str, Any]:
+        """The last off-site copy, and who hears when they stop (FR-SET-15 to FR-SET-17)."""
+        accounts._require_admin(who)
+        return stamped({"backups": offsite.describe(conn)})
+
+    @app.put("/backups")
+    def set_backups(conn: Db, who: Who, body: offsite.OffsiteSettings) -> dict[str, Any]:
+        accounts._require_admin(who)
+        return stamped({"backups": offsite.save(conn, body)})
 
     # --- codes ----------------------------------------------------------------------------
 

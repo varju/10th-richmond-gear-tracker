@@ -38,6 +38,7 @@ test("an Admin sees every section, in order", () => {
     "General",
     "Mail",
     "Calendars",
+    "Backups",
     "Locations",
     "Categories",
     "Print QR codes",

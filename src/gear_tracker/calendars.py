@@ -25,7 +25,6 @@ import hashlib
 import logging
 import sqlite3
 import ssl
-import threading
 from collections.abc import Callable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, cast
@@ -37,7 +36,7 @@ from dateutil.rrule import rrulestr
 from icalendar import Calendar, vRecur
 from pydantic import BeforeValidator, StringConstraints
 
-from gear_tracker.db import connect
+from gear_tracker import periodic
 from gear_tracker.errors import NotFound
 from gear_tracker.events import HttpsUrl, Strict, now_ms
 from gear_tracker.localtime import ZONE
@@ -355,26 +354,4 @@ def start_background_refresh(db_path: Any, interval_s: float = REFRESH_INTERVAL_
     every test database: each tick finds nothing to fetch and returns at once.
     Returns a function that stops the thread and waits for it to exit.
     """
-    stop = threading.Event()
-
-    def loop() -> None:
-        conn = connect(db_path)
-        try:
-            while True:
-                try:
-                    refresh_all(conn)
-                except Exception:
-                    logger.exception("calendar refresh failed")
-                if stop.wait(interval_s):
-                    return
-        finally:
-            conn.close()
-
-    thread = threading.Thread(target=loop, name="calendar-refresh", daemon=True)
-    thread.start()
-
-    def stop_and_join() -> None:
-        stop.set()
-        thread.join(timeout=5)
-
-    return stop_and_join
+    return periodic.start(db_path, "calendar-refresh", refresh_all, interval_s)

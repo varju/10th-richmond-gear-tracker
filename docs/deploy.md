@@ -292,16 +292,55 @@ Nightly, from the host's own cron:
 It prints the file it wrote, and on a bad database prints one line to stderr and exits 1, so cron mails something worth
 reading.
 
-**Off the machine.** `GEAR_DATA` sits on a filesystem that snapshots hourly and is copied off-site every two weeks, so
-each nightly file rides along with no second tool (NFR-DATA-06). Worth knowing what that buys: the hourly snapshots
-cover everything short of losing the machine, and losing the machine outright could cost up to two weeks. If that stops
-being acceptable, the fix is a nightly push of `GEAR_DATA/backups` somewhere else, not a change to any of this. Putting
-a snapshot back is a restore too: follow all of "Restoring" below, with the snapshot's `gear.db` and its `-wal` in place
-of the nightly file, and do not copy `gear.db` alone.
+### Off the machine
+
+The host copies `backups/` and `photos/` off-site every night with rclone, to a cloud drive the group already has, and
+reports each copy to the server (NFR-DATA-06).
+
+Set it up once: install rclone on the host and run `rclone config` to add a remote for the drive. The examples call it
+`offsite`. Then a script, run after `gear-backup`:
+
+```sh
+#!/bin/sh
+# Nightly, after gear-backup. Any failure stops it before the report, and cron mails the error.
+set -eu
+: "${GEAR_DATA:?}"
+REMOTE=offsite:gear-tracker
+
+# Tonight's gear-backup must have worked, or there is nothing new to report.
+[ -n "$(find "$GEAR_DATA/backups" -name 'gear-*.db.gz' -mtime -1)" ] || { echo "no backup from the last day" >&2; exit 1; }
+
+# The last 30 nightly snapshots, mirrored. A wrong or empty folder cannot wipe the remote.
+rclone sync --max-delete 40 --exclude '*.part' "$GEAR_DATA/backups" "$REMOTE/daily"
+# One a month, kept for 12 months. Taken whenever this month has none yet.
+if ! rclone lsf "$REMOTE/monthly" | grep -q "^gear-$(date +%Y%m)"; then
+  rclone copy "$(ls -1 "$GEAR_DATA"/backups/gear-*.db.gz | tail -n 1)" "$REMOTE/monthly"
+fi
+rclone delete --min-age 365d "$REMOTE/monthly"
+# Photos are never replaced or deleted, so copy, never sync.
+rclone copy "$GEAR_DATA/photos" "$REMOTE/photos"
+
+docker exec gear-tracker gear-admin --db /data/gear.db backup-sent --to "$REMOTE"
+```
+
+Half an hour after `gear-backup`:
+
+```
+30 3 * * * GEAR_DATA=/path/to/gear-data /path/to/gear-offsite
+```
+
+`--to` is what **Settings** > **Backups** shows. Name the place, not a URL with a key in it.
+
+**Settings** > **Backups** shows when the last copy landed and where. Tick the Admins to mail and set the hours (36 by
+default). Each is mailed once when copies stop, through the account under [Sending mail](#sending-mail). Nothing is
+mailed before the first report.
+
+If the host's filesystem also keeps snapshots, putting one back is a restore too: follow all of "Restoring" below, with
+the snapshot's `gear.db` and its `-wal` in place of the nightly file, and do not copy `gear.db` alone.
 
 ## Restoring
 
-Rehearse it once before real use, not on the day you need it (NFR-DATA-07).
+Rehearse it once before real use, not on the day you need it: see [Rehearse it](#rehearse-it).
 
 Run `gear-admin new-log` after putting back an older copy of `gear.db`, whatever its source: a backup or a snapshot.
 
@@ -335,6 +374,32 @@ a fresh copy at its next sync, after it sends what it had not sent yet.
 
 What a restore costs is everything recorded between the snapshot and the failure. Phones re-send what they never managed
 to send, but not what the server had already accepted and then lost.
+
+### After losing the host
+
+1. On the new machine, follow "Point Docker at the server" and "Build and run", then `docker stop gear-tracker`.
+2. Install rclone and add the same remote with `rclone config`.
+3. Fetch the copies:
+
+   ```sh
+   rclone copy offsite:gear-tracker/daily "$GEAR_DATA/backups"
+   rclone copy offsite:gear-tracker/photos "$GEAR_DATA/photos"
+   ```
+
+4. Follow "Restoring" above with the newest file in `backups/`. There is no old `gear.db` to move aside. Run `new-log`
+   as it says.
+5. Check `ok` and something recent, as above. Open an item with a photo.
+6. Point the site's address at the new machine.
+7. Put both cron lines back, run the off-site script once by hand, and check **Settings** > **Backups** shows it.
+
+What it costs is everything since the last off-site copy. Phones re-send what they never sent.
+
+### Rehearse it
+
+Do this once at setup (NFR-DATA-07), and never on the live host. On another machine, fetch last night's copy from
+`daily/` and `photos/` into a scratch directory and restore it there as above. Run it with that directory as `GEAR_DATA`
+on a spare port, sign in, and check that items and their photos are there. Then remove the scratch container and
+directory.
 
 ## Start over
 

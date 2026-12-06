@@ -1,5 +1,6 @@
 """Email a person chooses to get: a found report, a new repair ticket, a new account. And one they
-do not choose: every Admin hears when an account is locked (FR-USR-26), at most once an hour.
+do not choose: every Admin hears when an account is locked (FR-USR-26), at most once an hour, and the
+Admins chosen for it hear when off-site backups stop (FR-SET-18).
 
 One message per event, no digest. Optional twice over: nothing is sent unless
 a category is turned on (FR-USR-18), and nothing is sent when no SMTP account
@@ -16,12 +17,14 @@ import json
 import logging
 import sqlite3
 import threading
+from datetime import datetime
 from typing import Any, Literal, get_args
 
 from gear_tracker import derived, mail, views
 from gear_tracker.db import connect
 from gear_tracker.errors import ApiError
 from gear_tracker.events import Strict
+from gear_tracker.localtime import ZONE
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +133,30 @@ def _deliver(settings: dict[str, Any], to: list[str], about: str, subject: str, 
         except ApiError as exc:
             logger.warning("could not mail %s about %s: %s", address, about, exc.message)
     return sent
+
+
+def offsite_overdue(conn: sqlite3.Connection, to: list[str], sent_at: int, destination: str, now: int) -> int:
+    """No off-site copy for too long (FR-SET-18). Sends on the caller's thread, the periodic check's own.
+
+    Returns how many went.
+    """
+    settings = mail.get(conn)
+    if settings is None or not to:
+        return 0
+    group = _group(conn)
+    when = datetime.fromtimestamp(sent_at / 1000, ZONE).strftime("%Y-%m-%d %H:%M")
+    hours = (now - sent_at) // 3_600_000
+    lines = [
+        f"No off-site backup has landed for {hours} hours.",
+        f"The last one went to {destination} at {when}.",
+        "",
+        "Check the host's nightly copy. This is sent once; the next comes only after a copy lands and stops again.",
+    ]
+    link = _link(group, "/settings/backups")
+    if link:
+        lines += ["", link]
+    subject = f"{_label(group.get('name', ''))}: off-site backup overdue"
+    return _deliver(settings, to, "an overdue off-site backup", subject, "\n".join(lines) + "\n")
 
 
 def gear_found(conn: sqlite3.Connection, item_id: str | None, note: str, contact: str) -> None:

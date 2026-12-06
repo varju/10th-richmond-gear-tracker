@@ -42,6 +42,7 @@ What the app does differently.
 - An event that alone asks for more of something than we have no longer saves; the message says how many we have.
 - A search on the home screen shows the count, **Filters** and list that **All items** shows in place of the alerts, and
   Back brings its filters back.
+- **Settings** > **Backups**, for Admins, shows the last off-site copy and sets who is mailed when copies stop.
 
 ## Chores
 
@@ -52,3 +53,4 @@ What the app does differently.
 - The Quartermaster guide says what to do about an in count below zero.
 - The Quartermaster guide says a stack needs every count back and none missing before it is deleted.
 - Sync drops a reply another tab overtook, and trims from the stored records, for the web's second tab.
+- The Quartermaster guide says how to use **Settings** > **Backups**.

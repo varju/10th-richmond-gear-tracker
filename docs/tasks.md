@@ -74,24 +74,6 @@ with three full client suites running in parallel.
 Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
 `core` and `ios`. Changes the iPhone app, so it needs an App Store release.
 
-### Off-site backups more often
-
-Chore. The data is copied off-site only every two weeks, so losing the host loses up to two weeks of check-outs.
-
-**Decided:** the host, not a laptop, copies a consistent snapshot of the database and the photo store to the group's
-shared cloud drive every night, and mails the maintainer if a run fails. Keep 30 daily copies and one per month. The
-copy tool and its sign-in already run on the host.
-
-- `gear-backup` already writes the nightly snapshots; the host copies `backups/` and the photo store off-site.
-- After each upload the host tells the server, with where it sent it (a `gear-admin` command).
-- An Admin-only **Backups** screen shows when the last off-site copy landed and where, and sets who is mailed and after
-  how many hours without one (default 36). The assistant gets matching tools.
-- Needs requirements. The screen reaches iPhones, so add it to `docs/pending-ios.md`.
-
-- Restore once at setup: fetch last night's off-site copy, restore it locally, and check items and photos. Write the
-  disaster recovery steps (a lost host, from the off-site copy) in `docs/deploy.md`. Host specifics stay out of this
-  repository (see [deploy.md](deploy.md)).
-
 ## Could
 
 ### A device ID can pass for the assistant's

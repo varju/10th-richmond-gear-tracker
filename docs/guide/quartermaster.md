@@ -259,4 +259,7 @@ offline.
 
 ### Backups
 
-The host copies the database and the photo directory on a schedule. Rehearse a restore once so you know it works.
+The host copies the database and photos off-site every night and reports each copy. Open **Settings** > **Backups** to
+see when the last one landed and where. Tick the Admins to mail when copies stop, set **Hours without a copy**, and tap
+**Save**. Each is mailed once, by the account under **Mail**, until copies start again. Rehearse a restore once so you
+know it works.

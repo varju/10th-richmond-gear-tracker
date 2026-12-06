@@ -27,7 +27,7 @@ the event layer refuses it.
 (FR-INV-36, FR-MCP-08).
 
 **An Admin's token unlocks an Admin's work** (FR-MCP-10): users, standing join links, mail, group
-settings, calendar feeds, locations, categories (adding one is anyone's job), printed codes,
+settings, calendar feeds, backup alerts, locations, categories (adding one is anyone's job), printed codes,
 CSV export and import, deleting an item, and merging or unmerging duplicates. Every one of those tools calls
 the same accounts.py, mail.py, codes.py or inventory_csv.py function the app's
 own endpoint calls, so a User's token is refused the same way the app refuses
@@ -77,6 +77,7 @@ from gear_tracker import (
     localtime,
     mail,
     notify,
+    offsite,
     sync,
     views,
 )
@@ -112,8 +113,8 @@ HISTORY_SHOWN = 10
 INSTRUCTIONS = """Gear Tracker holds a Scout group's gear: what we own, where it lives, who has it,
 and what needs fixing. Search before you write, and use the ids the read tools
 return. Everything you write is recorded as the signed-in person, through the
-assistant. Users, standing join links, mail, group settings, calendar feeds, locations, renaming or deleting
-categories, printed codes, CSV import, deleting an item, and merging duplicates
+assistant. Users, standing join links, mail, group settings, calendar feeds, backup alerts, locations, renaming or
+deleting categories, printed codes, CSV import, deleting an item, and merging duplicates
 are an Admin's job in the app, and are here too when the signed-in person is an Admin; a User's token is
 refused the same way the app refuses a User. A pool is gear kept as a counted stack, not named
 units; check_out, check_in, recount, mark_pool_missing, mark_pool_found and
@@ -2912,6 +2913,32 @@ def refresh_calendar_feeds() -> dict[str, Any]:
         return {"feeds": calendars.refresh_all(conn)}
 
 
+def get_backups() -> dict[str, Any]:
+    """When the last off-site backup copy landed and where, whether it is overdue, who is mailed when copies stop, and
+    after how many hours (FR-SET-15 to FR-SET-17). Admins only."""
+    with _open() as (conn, who):
+        accounts._require_admin(who)
+        return {"backups": offsite.describe(conn)}
+
+
+def set_backups(
+    recipients: list[str] | None = None,
+    stale_hours: Annotated[StrictInt, Field(ge=1, le=offsite.MAX_STALE_HOURS)] | None = None,
+) -> dict[str, Any]:
+    """Choose which Admins are mailed when off-site copies stop, by user id from `list_users`, and after how many hours
+    without one. Only what is given changes. Admins only."""
+    with _open() as (conn, who):
+        accounts._require_admin(who)
+        if recipients is None and stale_hours is None:
+            raise BadRequest("say what to change")
+        current = offsite.describe(conn)
+        body = offsite.OffsiteSettings(
+            recipients=[r["id"] for r in current["recipients"]] if recipients is None else recipients,
+            stale_hours=current["stale_hours"] if stale_hours is None else stale_hours,
+        )
+        return {"backups": offsite.save(conn, body)}
+
+
 def add_location(name: str) -> dict[str, Any]:
     """Add a place gear can call home (FR-SET-02). Admins only."""
     with _open() as (conn, who):
@@ -3197,6 +3224,8 @@ TOOLS = [
     add_calendar_feed,
     remove_calendar_feed,
     refresh_calendar_feeds,
+    get_backups,
+    set_backups,
     add_location,
     rename_location,
     delete_location,

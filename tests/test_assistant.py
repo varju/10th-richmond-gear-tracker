@@ -141,6 +141,18 @@ def admin_tools(db_path, admin, inventory):
         yield inventory
 
 
+def test_an_admin_reads_and_sets_backup_alerts(admin_tools, admin_id):
+    first = assistant.get_backups()["backups"]
+    assert first["sent_at"] is None
+    assert first["stale_hours"] == 36
+    assert assistant.set_backups(stale_hours=48)["backups"]["recipients"] == []
+    done = assistant.set_backups(recipients=[admin_id])["backups"]
+    assert done["stale_hours"] == 48
+    assert [r["id"] for r in done["recipients"]] == [admin_id]
+    with pytest.raises(BadRequest, match="say what to change"):
+        assistant.set_backups()
+
+
 # --- the token ------------------------------------------------------------------------------
 
 
@@ -345,6 +357,11 @@ def test_update_user_refuses_a_bad_email():
 def test_add_calendar_feed_refuses_a_url_that_is_not_https():
     with pytest.raises(pydantic.ValidationError):
         _arg_model("add_calendar_feed").model_validate({"url": "http://example.org/feed.ics"})
+
+
+def test_set_backups_hours_are_strict():
+    with pytest.raises(pydantic.ValidationError):
+        _arg_model("set_backups").model_validate({"stale_hours": "48"})
 
 
 def test_recount_refuses_a_float_count():
@@ -1211,6 +1228,10 @@ def test_admin_tools_refuse_a_user_the_same_way_the_app_does(tools):
         assistant.add_calendar_feed("https://example.org/feed.ics")
     with pytest.raises(Forbidden):
         assistant.refresh_calendar_feeds()
+    with pytest.raises(Forbidden):
+        assistant.get_backups()
+    with pytest.raises(Forbidden):
+        assistant.set_backups(stale_hours=48)
     with pytest.raises(Forbidden):
         assistant.clear_mail()
     with pytest.raises(Forbidden):

@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from gear_tracker import accounts, derived
+from gear_tracker import accounts, derived, offsite
 from gear_tracker.accounts import Invite, Redeem, SignIn
 from gear_tracker.cli import main
 from gear_tracker.db import open_db
@@ -313,3 +313,19 @@ def test_unlock_refuses_what_is_not_an_email(tmp_path, monkeypatch, capsys):
     code, _, err = run(monkeypatch, capsys, "--db", str(db), "unlock", "--email", "nobody")
     assert code == 1
     assert "not an email address" in err
+
+
+def test_backup_sent_records_the_copy(tmp_path, monkeypatch, capsys):
+    db = with_admin(tmp_path, monkeypatch, capsys)
+    code, out, _ = run(monkeypatch, capsys, "--db", str(db), "backup-sent", "--to", "offsite:gear-tracker")
+    assert code == 0
+    assert out.strip() == "recorded an off-site copy to offsite:gear-tracker"
+    with open_db(db) as conn:
+        assert offsite.describe(conn)["destination"] == "offsite:gear-tracker"
+
+
+def test_backup_sent_refuses_a_blank_destination(tmp_path, monkeypatch, capsys):
+    db = with_admin(tmp_path, monkeypatch, capsys)
+    code, _, err = run(monkeypatch, capsys, "--db", str(db), "backup-sent", "--to", "  ")
+    assert code == 1
+    assert err.startswith("error: ")

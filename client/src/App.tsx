@@ -45,6 +45,7 @@ import { Sections } from "./ui/Sections";
 import { Settings } from "./ui/Settings";
 import { SettingsAccount } from "./ui/SettingsAccount";
 import { SettingsAssistant } from "./ui/SettingsAssistant";
+import { SettingsBackups } from "./ui/SettingsBackups";
 import { SettingsCalendars } from "./ui/SettingsCalendars";
 import { SettingsCategories } from "./ui/SettingsCategories";
 import { SettingsCodes } from "./ui/SettingsCodes";
@@ -343,6 +344,7 @@ function Screen({
       }
       if (second === "mail") return <Mail store={store} api={api} />;
       if (second === "calendars") return <SettingsCalendars store={store} api={api} />;
+      if (second === "backups") return <SettingsBackups store={store} api={api} />;
       if (second === "group") return <SettingsGroup store={store} />;
       if (second === "locations") return <SettingsLocations store={store} />;
       if (second === "categories") return <SettingsCategories store={store} />;

@@ -143,6 +143,15 @@ export interface Pull {
   calendar_events: CalendarEvent[];
 }
 
+/** The host's last off-site copy, and who hears when copies stop. Admins only; read from the server. */
+export interface Backups {
+  sent_at: number | null;
+  destination: string;
+  stale_hours: number;
+  overdue: boolean;
+  recipients: { id: string; name: string }[];
+}
+
 /** A calendar feed an Admin added (FR-RES-20). `url_redacted` is host and path; the query
  * string, where a private token lives, never reaches a device (NFR-SEC-10). */
 export interface CalendarFeed {
@@ -408,6 +417,9 @@ export function createApi(options: ApiOptions = {}) {
     removeCalendar: (id: string) => request<Record<string, never>>("DELETE", `/calendars/${id}`),
     /** "Refresh now": fetch every feed again, on the spot. */
     refreshCalendars: () => request<{ feeds: CalendarFeed[] }>("POST", "/calendars/refresh"),
+    backups: () => request<{ backups: Backups }>("GET", "/backups"),
+    saveBackups: (recipients: string[], stale_hours: number) =>
+      request<{ backups: Backups }>("PUT", "/backups", { recipients, stale_hours }),
     publicCode: (code: string) => request<PublicCode>("GET", `/public/codes/${code}`),
     /** A finder's note (FR-PUB-02). `website` is a honeypot: people never see it, so it is sent empty. */
     reportFound: (code: string, body: { note: string; contact: string; website: string }) =>
