@@ -30,6 +30,7 @@ import {
   descriptionOf,
   displayName,
   generics,
+  hasGearOut,
   homeLabel,
   isPool,
   type Item,
@@ -675,14 +676,14 @@ function AddAnotherUnit({ store, genericId }: { store: Store; genericId: string 
  * (FR-INV-04) is the one for gear written off: that item stays under "show
  * retired". This one does not come back.
  *
- * An Admin's, and only an item that is in. A generic waits until its units have
+ * An Admin's, and only an item with nothing out. A generic waits until its units have
  * gone, so nothing is left under a name that is not there. Two taps, because
  * there is no undo (NFR-USE-07).
  */
 function DeleteItem({ store, it }: { store: Store; it: Item }) {
   const admin = store.admin;
-  const blocked = it.status === "out" || (it.generic && unitsOf(store.state, it.id).length > 0);
-  if (!admin || blocked) return null;
+  if (!admin || (it.generic && unitsOf(store.state, it.id).length > 0)) return null;
+  if (hasGearOut(store.state, it)) return <p className="muted small">Cannot delete: return it first.</p>;
   if (isPool(it) && poolCounts(it).missing > 0)
     return <p className="muted small">Cannot delete: mark it found or write it off first.</p>;
 

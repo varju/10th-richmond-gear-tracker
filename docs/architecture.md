@@ -436,7 +436,9 @@ with the old value kept. Retiring an item is a field, `retired`, so the item and
 one is another field, `deleted`, written by an Admin for a record made in error (FR-INV-32): it hides the item
 everywhere, including from "show retired", and the app offers no way back. The log and the photo files stay. Its codes
 are released in the same push (FR-TAG-14), so the stickers are free for the item that is real, and the server refuses to
-bind a code to a deleted item after that.
+bind a code to a deleted item after that. It also refuses a delete while any of the item is out or missing, or a generic
+still has units (FR-INV-32, FR-INV-84), which an older app build allows. When the server refuses a delete from a device
+whose state is out of date, the item can still lose its stickers; scanning a sticker puts it back.
 
 **Weighed gear.** An item with an `empty_weight` and a `capacity` (each `{value, unit}`, lb or kg; a unit's capacity
 falls back to its generic's) is weighed to see what is left, such as a propane tank (FR-INV-62). A reading is the

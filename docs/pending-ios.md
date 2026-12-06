@@ -18,6 +18,7 @@ What the app does differently.
   history, waiting check-outs and unsent records.
 - A stack's missing count no longer drops when two phones return the same gear; only **Found** or **Write off** changes
   it; the phone fetches a fresh copy on update.
+- **Delete for good…** is replaced by "Cannot delete: return it first." while any of a stack, or an item, is out.
 
 ## Chores
 
@@ -26,3 +27,4 @@ What the app does differently.
 - The Admin guide says demoting or deactivating an Admin stops the links they made.
 - Client packages updated, including Capacitor 8.6.2, the code reader (zxing-wasm 3.1.7) and marked 18.3.0.
 - The Quartermaster guide says what to do about an in count below zero.
+- The Quartermaster guide says a stack needs every count back and none missing before it is deleted.

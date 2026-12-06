@@ -314,7 +314,8 @@ def open_conflicts(state: State) -> list[Fields]:
 
 def has_gear_out(state: State, it: Fields) -> bool:
     """True when this item, in whatever shape it takes, has gear away from the shelf: an ordinary
-    item checked out, a pool with any holder's count above zero, or a generic with a unit out."""
+    item checked out, a pool with any holder's count above zero, or a generic with a unit out.
+    Mirrors hasGearOut in inventory.ts."""
     if is_pool(it):
         return any(count > 0 for count in (it.get("pool_out") or {}).values())
     if it.get("generic"):

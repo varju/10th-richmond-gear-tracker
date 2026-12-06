@@ -28,17 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A counted stack can be deleted while out
-
-The Edit item screen and the delete action both check `status === "out"`. Pools keep status `in` and track holders
-separately. An Admin can therefore delete a stack with an outstanding loan and no missing units, removing the item and
-return path from the app while the loan remains in history. The assistant already checks the holder counts.
-
-**Considered:** apply the same rule to the UI, client action, and server delete validation.
-
-Code: [Delete control](../client/src/ui/ItemPage.tsx), [delete action](../client/src/lib/actions.ts),
-[pool state](../client/src/lib/replay.ts), [assistant guard](../src/gear_tracker/assistant.py).
-
 ## Edits skip the rules a new event or ticket follows
 
 `created` refuses a blank event name, a blank ticket description, and an event that ends before it starts. A

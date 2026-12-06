@@ -1445,6 +1445,56 @@ def test_a_deleted_item_is_not_weighed_or_refilled(db):
         assert events.get(db, late["id"]) is None
 
 
+def test_a_stack_with_gear_out_is_not_deleted(db):
+    bowls = own(
+        USER,
+        entity_id="bowls",
+        type="created",
+        payload={"name": "Bowls", "generic": True, "pool": True, "quantity": 20},
+    )
+    taken = own(USER, entity_id="bowls", type="checked_out", payload={"holder_id": "bob", "count": 2}, device_seq=2)
+    push(db, USER, batch(USER, bowls, taken), now=T0)
+    gone = own(ADMIN, entity_id="bowls", payload={"field": "deleted", "value": True, "old": None}, device_seq=3)
+    assert reasons(db, ADMIN, gone) == ["return it before deleting it"]
+    assert events.get(db, gone["id"]) is None
+
+    back = own(USER, entity_id="bowls", type="checked_in", payload={"holder_id": "bob", "count": 2}, device_seq=4)
+    push(db, USER, batch(USER, back), now=T0)
+    again = own(ADMIN, entity_id="bowls", payload={"field": "deleted", "value": True, "old": None}, device_seq=5)
+    assert reasons(db, ADMIN, again) == []
+    assert (derived.get_entity(db, "item", "bowls") or {}).get("deleted") is True
+
+
+def test_a_stack_with_a_missing_count_is_not_deleted(db):
+    bowls = own(
+        USER,
+        entity_id="bowls",
+        type="created",
+        payload={"name": "Bowls", "generic": True, "pool": True, "quantity": 20},
+    )
+    taken = own(USER, entity_id="bowls", type="checked_out", payload={"holder_id": "bob", "count": 2}, device_seq=2)
+    lost = own(USER, entity_id="bowls", type="pool_missing", payload={"holder_id": "bob", "count": 2}, device_seq=3)
+    push(db, USER, batch(USER, bowls, taken, lost), now=T0)
+    gone = own(ADMIN, entity_id="bowls", payload={"field": "deleted", "value": True, "old": None}, device_seq=4)
+    assert reasons(db, ADMIN, gone) == ["mark it found or write it off before deleting it"]
+
+
+def test_a_generic_with_units_is_not_deleted(db):
+    generic = own(USER, entity_id="tents", type="created", payload={"name": "Tents", "generic": True})
+    unit = own(USER, entity_id="t1", type="created", payload={"parent_id": "tents", "number": "1"}, device_seq=2)
+    push(db, USER, batch(USER, generic, unit), now=T0)
+    gone = own(ADMIN, entity_id="tents", payload={"field": "deleted", "value": True, "old": None}, device_seq=3)
+    assert reasons(db, ADMIN, gone) == ["delete its units before deleting it"]
+
+
+def test_a_single_item_out_is_not_deleted(db):
+    tent = own(USER, type="created", payload={"name": "Tent"})
+    taken = own(USER, type="checked_out", payload={"holder_id": "bob"}, device_seq=2)
+    push(db, USER, batch(USER, tent, taken), now=T0)
+    gone = own(ADMIN, payload={"field": "deleted", "value": True, "old": None}, device_seq=3)
+    assert reasons(db, ADMIN, gone) == ["return it before deleting it"]
+
+
 def test_a_writer_after_the_store_cannot_leave_a_deleted_ticket_open(db, db_path):
     raised = own(
         USER,

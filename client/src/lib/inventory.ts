@@ -258,6 +258,13 @@ export const unitsOf = (state: State, genericId: string): Item[] =>
     .filter((it) => it.parent_id === genericId && !it.merged_into)
     .sort(byNumber);
 
+/** Gear away from the shelf: a single item out, a pool with any holder's count, or a generic with a unit out. Mirrors has_gear_out in views.py. */
+export function hasGearOut(state: State, it: Item): boolean {
+  if (isPool(it)) return poolCounts(it).out.length > 0;
+  if (it.generic) return unitsOf(state, it.id).some((u) => u.status === "out");
+  return it.status === "out";
+}
+
 /** Every generic's units, merged ones left out, in no set order. One pass, for callers that need many generics. */
 function unitsByGeneric(state: State): Map<string, Item[]> {
   const out = new Map<string, Item[]>();

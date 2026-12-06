@@ -723,6 +723,13 @@ test("deleting an item releases its codes, current and replaced (FR-INV-32, FR-T
   expect(inv.currentCode(store.state, f.t2)?.id).toBe("BCDEFGHJ34");
 });
 
+test("a stack with a missing count cannot be deleted (FR-INV-84)", async () => {
+  const pegs = await act.createPool(store, { name: "Pegs" }, 10);
+  await mv.checkOutPool(store, pegs, { count: 1 });
+  await mv.markPoolMissing(store, pegs, { count: 1 });
+  await expect(act.deleteItem(store, pegs)).rejects.toThrow("mark it found or write it off first");
+});
+
 test("a deleted unit leaves its generic's row and does not retire it (FR-INV-32)", async () => {
   const f = await withUnits();
   await act.deleteItem(store, f.u1);
@@ -751,6 +758,30 @@ test("deleting needs an Admin, an item that is in, and a generic with no units (
 
   await store.setMeta({ user: { id: "carol", name: "Carol", role: "user", active: true } });
   await expect(act.deleteItem(store, f.t1)).rejects.toThrow("Admins only");
+});
+
+test("hasGearOut covers a single item, a stack and a generic with a unit out (FR-INV-32)", async () => {
+  const f = await withUnits();
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  const out = (id: string) => inv.hasGearOut(store.state, inv.item(store.state, id)!);
+  expect([out(f.t1), out(f.tents), out(bowls)]).toEqual([false, false, false]);
+  await checkOut(store, f.t1, {});
+  expect(out(f.t1)).toBe(true);
+  await checkOut(store, f.u1, {});
+  expect(out(f.tents)).toBe(true);
+  await mv.checkOutPool(store, bowls, { count: 3 });
+  expect(out(bowls)).toBe(true);
+  expect(inv.item(store.state, bowls)?.status).toBe("in");
+});
+
+test("a stack with gear out cannot be deleted until it is back (FR-INV-32)", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 20);
+  await mv.checkOutPool(store, bowls, { count: 3 });
+  await expect(act.deleteItem(store, bowls)).rejects.toThrow("return it first");
+  expect(inv.item(store.state, bowls)?.deleted).toBeUndefined();
+  await mv.checkInPool(store, bowls, { count: 3 });
+  await act.deleteItem(store, bowls);
+  expect(inv.item(store.state, bowls)?.deleted).toBe(true);
 });
 
 test("a unit's category is its generic's, not its own (FR-SET-07)", async () => {

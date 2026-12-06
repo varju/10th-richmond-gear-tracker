@@ -770,6 +770,20 @@ test("a stack with a missing count cannot be deleted until it is settled (FR-INV
   expect(screen.getByText("Cannot delete: mark it found or write it off first.")).toBeInTheDocument();
 });
 
+test("a stack with gear out offers no delete until it is back (FR-INV-32)", async () => {
+  const pegs = await act.createPool(store, { name: "Pegs" }, 10);
+  await mv.checkOutPool(store, pegs, { count: 2 });
+  navigate(`/items/${pegs}?edit=1`);
+  const { unmount } = renderInShell(<ItemPage store={store} id={pegs} />);
+  expect(screen.queryByRole("button", { name: "Delete for good…" })).not.toBeInTheDocument();
+  expect(screen.getByText("Cannot delete: return it first.")).toBeInTheDocument();
+  unmount();
+
+  await mv.checkInPool(store, pegs, { count: 2 });
+  renderInShell(<ItemPage store={store} id={pegs} />);
+  expect(screen.getByRole("button", { name: "Delete for good…" })).toBeInTheDocument();
+});
+
 test("the item page corrects the event it is out under, appended, offline (FR-OUT-41, FR-RES-27)", async () => {
   await res.createReservation(store, {
     event: "Fall camp",

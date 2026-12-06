@@ -155,8 +155,8 @@ Untick it to bring it back. Retire is for gear written off.
 ### Delete an item
 
 Only an Admin, and only for an item that never existed. Open the item, tap **Delete for good…**, then tap it again to
-confirm. It has to be in, and a generic waits until its units have gone. The item leaves every list, including **Show
-retired**, and nothing in the app brings it back.
+confirm. It has to be in, a stack needs every count back and none missing, and a generic waits until its units have
+gone. The item leaves every list, including **Show retired**, and nothing in the app brings it back.
 
 ## People
 

@@ -259,6 +259,23 @@ def _has_units(conn: sqlite3.Connection, generic_id: str) -> bool:
     return row is not None
 
 
+def _check_deletable(conn: sqlite3.Connection, item_id: str) -> None:
+    """FR-INV-32 and FR-INV-84 for a device whose state is out of date, an older build included."""
+    it = derived.get_entity(conn, "item", item_id)
+    if it is None:
+        return
+    if it.get("pool"):
+        if any(count > 0 for count in (it.get("pool_out") or {}).values()):
+            raise Rejected("return it before deleting it")
+        if (it.get("pool_missing") or 0) > 0:
+            raise Rejected("mark it found or write it off before deleting it")
+    elif it.get("generic"):
+        if _has_units(conn, item_id):
+            raise Rejected("delete its units before deleting it")
+    elif it.get("status") == "out":
+        raise Rejected("return it before deleting it")
+
+
 def _is_fold(conn: sqlite3.Connection, source_id: Any, target_id: Any) -> bool:
     """Whether a merge only reshapes one thing, which anyone may do, rather than saying two records
     are one thing, which an Admin does (FR-INV-13).
@@ -318,8 +335,10 @@ def _check_entity_rules(conn: sqlite3.Connection, principal: Principal, incoming
         # Deleting takes a record off every list for good (FR-INV-32), so it stays with an Admin.
         if field == "deleted" and principal.role != "admin":
             raise Rejected("items are deleted by an Admin")
-        # A pool has no units (FR-INV-34): moving one under a pool is refused, whether at creation or later.
         value = payload.get("value") if isinstance(payload, dict) else None
+        if field == "deleted" and value:
+            _check_deletable(conn, str(incoming.get("entity_id")))
+        # A pool has no units (FR-INV-34): moving one under a pool is refused, whether at creation or later.
         if field == "parent_id" and _is_pool(conn, value):
             raise Rejected("a pool has no units")
         if (

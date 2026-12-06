@@ -11,12 +11,14 @@ import {
   categoriesOf,
   codesFor,
   displayName,
+  hasGearOut,
   type Item,
   isPool,
   item,
   nextNumber,
   numberOf,
   numberTaken,
+  poolCounts,
   takesUnits,
   unitsOf,
 } from "./inventory";
@@ -329,7 +331,7 @@ export const unretireItem = (store: Store, id: string) => changed(store, "item",
  * scanned later offers create-or-bind instead of a dead record. Retire
  * (FR-INV-04) is the one for gear written off.
  *
- * Admins only, and only an item that is in. A generic goes after its units, so
+ * Admins only, and only an item with nothing out. A generic goes after its units, so
  * nothing is left pointing at a name that is gone.
  */
 export async function deleteItem(store: Store, id: string): Promise<void> {
@@ -337,7 +339,8 @@ export async function deleteItem(store: Store, id: string): Promise<void> {
   const it = item(store.state, id);
   if (!it) throw new Error("no such item");
   if (it.merged_into) throw new Error("this item was merged into another");
-  if (it.status === "out") throw new Error("return it first");
+  if (hasGearOut(store.state, it)) throw new Error("return it first");
+  if (isPool(it) && poolCounts(it).missing > 0) throw new Error("mark it found or write it off first");
   if (it.generic && unitsOf(store.state, id).length) throw new Error("delete its units first");
   for (const code of codesFor(store.state, id)) await releaseCode(store, code.id);
   await changed(store, "item", id, { deleted: true });
