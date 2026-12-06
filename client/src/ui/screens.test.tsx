@@ -832,10 +832,10 @@ test("a category shut during a search on Home is open for the next search, after
   mount();
   const user = userEvent.setup();
   const search = () => screen.getByLabelText("Search");
-  const kitchen = () => screen.getByText("Camp kitchen").closest("details")!;
+  const kitchen = () => screen.getByRole("heading", { name: "Camp kitchen" }).closest("details")!;
 
   await user.type(search(), "st");
-  await user.click(screen.getByText("Camp kitchen"));
+  await user.click(screen.getByRole("heading", { name: "Camp kitchen" }));
   await waitFor(() => expect(kitchen()).not.toHaveAttribute("open"));
   await user.clear(search());
   await user.type(search(), "stove");
@@ -968,11 +968,12 @@ test("Sign out in the menu is blocked while records are unsent", async () => {
   expect(screen.getByText("Sign out after your unsent records are sent.")).toBeInTheDocument();
 });
 
+const hint = "Scan a code to check gear out, return it, or look it up. Search by name for gear with no sticker.";
+
 test("home is empty until something is asked of it", async () => {
   await fixture();
   mount();
   const user = userEvent.setup();
-  const hint = "Scan a code to check gear out, return it, or look it up. Search by name for gear with no sticker.";
   expect(screen.getByText(hint)).toBeInTheDocument();
   expect(screen.queryAllByRole("listitem")).toEqual([]);
   // No count, no sync line, no filters: the list is a fold away at /items.
@@ -1094,6 +1095,93 @@ test("a category folded in Home's search results stays folded on Back", async ()
   await user.click(screen.getByRole("link", { name: /Stove/ }));
   await user.click(screen.getByRole("button", { name: "Back" }));
   expect(fold().open).toBe(false);
+});
+
+test("a search on Home shows the count, the filters and the list, and keeps the box focused (FR-INV-85)", async () => {
+  await fixture();
+  mount();
+  const user = userEvent.setup();
+  const box = screen.getByLabelText("Search");
+  await user.type(box, "tent");
+  expect(screen.getByLabelText("Search")).toBe(box);
+  expect(box).toHaveFocus();
+  expect(screen.getByText("1 item")).toBeInTheDocument();
+  expect(screen.getByText("Filters")).toBeInTheDocument();
+  expect(rows()).toEqual(["Tent 1Cold locker / shelf 4"]);
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+});
+
+test("a search box holding only a space leaves Home idle (FR-INV-85)", async () => {
+  await fixture();
+  mount();
+  await userEvent.setup().type(screen.getByLabelText("Search"), " ");
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  expect(screen.queryByText("Filters")).not.toBeInTheDocument();
+});
+
+test("Show retired alone on Home keeps the Filters to untick it, not the list (FR-INV-85)", async () => {
+  await fixture();
+  navigate("/?retired=1");
+  mount();
+  const user = userEvent.setup();
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  expect(screen.queryAllByRole("listitem")).toEqual([]);
+  await user.click(screen.getByText("Filters (1)"));
+  await user.click(screen.getByLabelText("Show retired"));
+  expect(location.pathname + location.search).toBe("/");
+  expect(screen.queryByText(/^Filters/)).not.toBeInTheDocument();
+});
+
+test("Home keeps its filters in the URL, and back brings them back (FR-INV-85)", async () => {
+  const f = await fixture();
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Search"), "tent");
+  await user.click(screen.getByText("Filters"));
+  await user.selectOptions(screen.getByLabelText("Location"), f.cold);
+  const url = `/?q=tent&location=${f.cold}`;
+  expect(location.pathname + location.search).toBe(url);
+  await user.click(screen.getByRole("link", { name: /Tent 1/ }));
+  expect(location.pathname).toBe(`/items/${f.t1}`);
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(location.pathname + location.search).toBe(url);
+  expect(screen.getByLabelText("Location")).toHaveValue(f.cold);
+  expect(screen.getByText("Filters (1)")).toBeInTheDocument();
+  expect(rows()).toEqual(["Tent 1Cold locker / shelf 4"]);
+});
+
+test("a filter set on Home keeps the list up once the text is cleared (FR-INV-85)", async () => {
+  const f = await fixture();
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("Search"), "tent");
+  await user.click(screen.getByText("Filters"));
+  await user.selectOptions(screen.getByLabelText("Location"), f.cold);
+  await user.clear(screen.getByLabelText("Search"));
+  expect(location.pathname + location.search).toBe(`/?location=${f.cold}`);
+  expect(rows()).toEqual(["Tent 1Cold locker / shelf 4"]);
+  expect(screen.getByText("1 item")).toBeInTheDocument();
+  expect(screen.queryByText(hint)).not.toBeInTheDocument();
+
+  await user.selectOptions(screen.getByLabelText("Location"), "Any");
+  expect(location.pathname + location.search).toBe("/");
+  expect(screen.getByText(hint)).toBeInTheDocument();
+  expect(screen.queryByText("Filters")).toBeNull();
+});
+
+test("a Needs filter on Home lists the matching units under their generic (FR-INV-85)", async () => {
+  const f = await fixture();
+  const tarps = await act.createGeneric(store, { name: "Tarp", home_location_id: f.cold });
+  const coded = await act.addUnit(store, tarps);
+  const bare = await act.addUnit(store, tarps);
+  await act.bindCode(store, "ABCDEFGH23", coded);
+  navigate("/?q=tarp&needs=code");
+  mount();
+  const user = userEvent.setup();
+  expect(screen.getByRole("link", { name: /^Tarp #2/ })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: /^Tarp #1/ })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: /^Tarp #2/ }));
+  expect(location.pathname).toBe(`/items/${bare}`);
 });
 
 test("a filter opens the folded categories on the phone's list", async () => {

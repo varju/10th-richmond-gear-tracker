@@ -99,3 +99,15 @@ test("the home screen counts unresolved reports and links to them", async () => 
   await user.click(await screen.findByRole("link", { name: "Found gear · 1" }));
   expect(location.pathname).toBe("/found");
 });
+
+test("a search on Home puts the alerts away until it is cleared", async () => {
+  navigate("/");
+  await store.receive([reported("01000000000000000000000001", "by the gate", tent)], 1);
+  render(<Home store={store} />);
+  await screen.findByRole("link", { name: "Found gear · 1" });
+  await user.type(screen.getByLabelText("Search"), "tent");
+  expect(screen.queryByRole("link", { name: "Found gear · 1" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /Tent 1/ })).toBeInTheDocument();
+  await user.clear(screen.getByLabelText("Search"));
+  expect(await screen.findByRole("link", { name: "Found gear · 1" })).toBeInTheDocument();
+});

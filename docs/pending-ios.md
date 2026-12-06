@@ -40,6 +40,8 @@ What the app does differently.
 - On the scanner, a move's confirmation stays up for 8 seconds; tap it to open the item, offline too.
 - An event named in a clash shows the count for its own busiest short day, not the busiest day of all.
 - An event that alone asks for more of something than we have no longer saves; the message says how many we have.
+- A search on the home screen shows the count, **Filters** and list that **All items** shows in place of the alerts, and
+  Back brings its filters back.
 
 ## Chores
 

@@ -301,7 +301,8 @@ change, so a step back restores the view someone left and typing does not fill t
 The phone's home screen holds only what someone at a locker came to do: scan, search, and add an item, with alerts above
 them and every other screen in a "More" fold. Scan has no mode: the card picks the move from the item's state, and
 offers no default when someone else holds it (FR-OUT-06). The full list lives at `/items` instead, because 500 rows
-pushed Scan off the screen and the list is the least of what a locker visit needs (NFR-USE-01, NFR-USE-03).
+pushed Scan off the screen and the list is the least of what a locker visit needs (NFR-USE-01, NFR-USE-03). A search on
+Home renders the same `Search` as `/items` in place, so the box keeps focus and the keyboard stays up.
 
 The Python server serves the built client, so one process is the whole deployment. In development Vite serves the client
 and forwards API calls.

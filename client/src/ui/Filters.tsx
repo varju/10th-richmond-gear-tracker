@@ -101,9 +101,12 @@ export function FilterFields({ store, filter, onChange }: Props) {
   );
 }
 
+/** How many filters are set, Show retired included. */
+export const activeFilters = (filter: Filter): number => Object.values(filter).filter(Boolean).length;
+
 /** The phone's version: out of the way until it is wanted. */
 export function Filters(props: Props) {
-  const active = Object.values(props.filter).filter(Boolean).length;
+  const active = activeFilters(props.filter);
   return (
     <details className="filters">
       <summary>Filters{active > 0 && ` (${active})`}</summary>

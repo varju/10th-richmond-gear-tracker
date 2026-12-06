@@ -51,26 +51,6 @@ until the locker.
 
 Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
 
-### One search screen for Home and All items
-
-Feature. Searching from Home gives results that differ slightly from **All items**, and has no filters. Both should be
-the same search.
-
-- Once there is text in Home's search box, show what **All items** shows: the count, the filters and the list, including
-  its rules for opening units.
-- **Decided:** render it in place on Home, so the search box keeps focus and the iPhone keyboard stays up. One shared
-  `Search` component holds the box, count, filters and list, and takes the screen's path for its URL. **All items** is
-  just `Search`; Home shows its results only while there is text or a filter.
-- Keep the filters in the URL, so back restores them. A filter still set after the text is cleared should keep the list
-  up.
-- Home with no search stays as it is, and its search box stays first. FR-INV-76 still opens it focused.
-- Check whether the desk layout's home screen is affected.
-- Add a requirement. Update the Scouter guide's search section. This reaches iPhones, so add it to
-  `docs/pending-ios.md`.
-
-Code: [`Home`](../client/src/ui/Home.tsx), [`Inventory`](../client/src/ui/Inventory.tsx),
-[`Filters`](../client/src/ui/Filters.tsx).
-
 ### Client tests flake under load
 
 Chore. `make check` failed once each on `Scan.test.tsx` ("with ?for= a second code read right after the first is not

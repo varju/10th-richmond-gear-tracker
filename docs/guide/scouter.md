@@ -55,8 +55,9 @@ Then check it out as usual.
 
 ### Find gear
 
-Type a name in the **Search** box at the top of the home screen. To browse the whole list, open the menu and tap **All
-items**, then use **Filters** to narrow by location, shelf, category, or in and out.
+Type a name in the **Search** box at the top of the home screen. The results show how many match, and **Filters** to
+narrow them by location, shelf, category, or in and out. A filter stays set when you clear the box; clear it too to get
+the home screen back. To browse the whole list, open the menu and tap **All items**.
 
 ## When something is off
 
