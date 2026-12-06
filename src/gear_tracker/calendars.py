@@ -231,8 +231,7 @@ def _exdates(component: Any) -> set[Any]:
 def _occurrences(component: Any, window_start: date, window_end: date) -> list[tuple[Any, Any]]:
     """One (start, end) pair per occurrence that could touch the window, single or recurring.
 
-    Recurrence is expanded with dateutil's RRULE parser, which `icalendar`
-    already depends on, rather than a second package. A rule dateutil cannot
+    Recurrence is expanded with dateutil's RRULE parser. A rule dateutil cannot
     read falls back to the one instance in the feed rather than being dropped.
     """
     dtstart_prop = component.get("dtstart")

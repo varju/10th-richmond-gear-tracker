@@ -477,14 +477,17 @@ blocks it. Needs FR-INV-40 reworded, the `make_pool` tool and the guide.
 `client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build depends
 on glob 14 or later.
 
-## Declare python-dateutil
-
-`src/gear_tracker/calendars.py` imports `rrulestr` from python-dateutil, but `pyproject.toml` does not list it. It
-arrives only through icalendar, with no version limit.
-
-Add it to `dependencies`, capped at the current major.
-
 ## Move the FastMCP comment to mcp
 
 In `pyproject.toml`, the comment "Pinned to the major: FastMCP became MCPServer…" sits above `icalendar`. Move it above
 `mcp`.
+
+## Recurring calendar events lose their time zone
+
+`_occurrences` in `src/gear_tracker/calendars.py` builds the rule from `DTSTART:` text, which drops the TZID, so
+`rrulestr` returns naive times:
+
+- A weekly event with `DTSTART;TZID=...` raises a naive/aware TypeError in `between()`, and the feed refresh fails.
+- A floating start with `UNTIL=...Z` is rejected, and only the first occurrence is kept.
+
+**Fix:** pass `dtstart=` to `rrulestr` instead of putting it in the text.
