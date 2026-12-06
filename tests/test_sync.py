@@ -196,6 +196,56 @@ def test_a_failure_after_the_store_does_not_refuse_the_event(db, caplog):
     assert any(r.levelname == "ERROR" for r in caplog.records)
 
 
+def _lock_after_the_first_commit(db, holder) -> None:
+    """From the first statement after `db` commits, `holder` holds the write lock."""
+    committed: list[bool] = []
+
+    def trace(statement: str) -> None:
+        if committed and not holder.in_transaction:
+            holder.execute("BEGIN IMMEDIATE")
+        elif statement == "COMMIT":
+            committed.append(True)
+
+    db.set_trace_callback(trace)
+
+
+def test_a_writer_after_the_store_cannot_leave_the_drift_flag_unwritten(db, db_path):
+    event = own(ALICE, occurred_at=T0, clock_offset=0)
+    db.execute("PRAGMA busy_timeout = 0")
+    holder = connect(db_path)
+    holder.execute("PRAGMA busy_timeout = 0")
+    _lock_after_the_first_commit(db, holder)
+    try:
+        result = push(db, ALICE, batch(ALICE, event, client_time=T0 + 2 * HOUR), now=T0)
+    finally:
+        db.set_trace_callback(None)
+        locked = holder.in_transaction
+        if holder.in_transaction:
+            holder.execute("ROLLBACK")
+        holder.close()
+
+    assert locked, "the other writer never took the lock"
+    assert result["accepted"] == [event["id"]]
+    assert [f["event_id"] for f in list_flags(db, "clock_drift")] == [event["id"]]
+
+
+def test_a_full_disk_in_the_follow_up_stores_nothing_and_the_resend_lands_with_its_flag(db):
+    db.execute("CREATE TABLE pad (b BLOB)")
+    db.execute("CREATE TRIGGER fill_disk BEFORE INSERT ON flags BEGIN INSERT INTO pad VALUES (zeroblob(1000000)); END")
+    event = own(ALICE, occurred_at=T0, clock_offset=0)
+    body = batch(ALICE, event, client_time=T0 + 2 * HOUR)
+    db.execute(f"PRAGMA max_page_count = {db.execute('PRAGMA page_count').fetchone()[0] + 20}")
+
+    with pytest.raises(Unavailable):
+        push(db, ALICE, body, now=T0)
+
+    assert events.get(db, event["id"]) is None
+    db.execute("DROP TRIGGER fill_disk")
+    result = push(db, ALICE, body, now=T0)
+    assert result["accepted"] == [event["id"]]
+    assert [f["event_id"] for f in list_flags(db, "clock_drift")] == [event["id"]]
+
+
 def test_two_devices_binding_one_code_at_once_store_one_binding(db, db_path):
     events.append_server(db, "alice", "code", "ABCDEFGH23", "created", {}, now=T0)
     mine = own(ALICE, entity_type="code", entity_id="ABCDEFGH23", type="code_bound", payload={"item_id": "tent-1"})
@@ -1236,6 +1286,40 @@ def test_a_deleted_item_is_not_weighed_or_refilled(db):
         late = own(USER, type=kind, payload=payload, device_seq=seq)
         assert reasons(db, USER, late) == ["this item was deleted"]
         assert events.get(db, late["id"]) is None
+
+
+def test_a_writer_after_the_store_cannot_leave_a_deleted_ticket_open(db, db_path):
+    raised = own(
+        USER,
+        entity_type="repair",
+        entity_id="t1",
+        type="created",
+        payload={"item_id": "tent-1", "description": "zip"},
+        device_seq=1,
+    )
+    assert reasons(db, USER, raised) == []
+    gone = own(
+        USER,
+        entity_type="repair",
+        entity_id="t1",
+        payload={"field": "deleted", "value": True, "old": None},
+        device_seq=2,
+    )
+    db.execute("PRAGMA busy_timeout = 0")
+    holder = connect(db_path)
+    holder.execute("PRAGMA busy_timeout = 0")
+    _lock_after_the_first_commit(db, holder)
+    try:
+        assert reasons(db, USER, gone) == []
+    finally:
+        db.set_trace_callback(None)
+        locked = holder.in_transaction
+        if holder.in_transaction:
+            holder.execute("ROLLBACK")
+        holder.close()
+
+    assert locked, "the other writer never took the lock"
+    assert (derived.get_entity(db, "repair", "t1") or {}).get("state") == "wont_fix"
 
 
 def test_deleting_a_ticket_that_is_already_closed_leaves_its_state(db):

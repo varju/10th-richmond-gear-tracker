@@ -28,16 +28,6 @@ leaving the screen.
 **Considered:** re-run `aim()` on resume and when an interruption ends, and re-trigger focus when nothing is read for a
 few seconds. A guess until the diagnostics say which.
 
-## A failed follow-up is never retried
-
-When an event is stored but its follow-up fails, the failure is logged and nothing runs it again. A resend finds the
-event stored and skips it. The drift flag and the repair email stay missing. A deleted ticket stays open for app builds
-that do not know `deleted`.
-
-**Considered:** run the follow-up again on resend, with each step safe to repeat.
-
-Code: [Server push, follow-up](../src/gear_tracker/sync.py).
-
 ## A repeated return can clear another holder's missing count
 
 A return of more than the holder has out takes the excess off `pool_missing` (FR-INV-50). A second device returning the
@@ -479,3 +469,21 @@ Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` coold
 
 Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`, `core`
 and `ios`. Changes the iPhone app, so it needs an App Store release.
+
+## Assistant mail can go out before its transaction commits
+
+`assistant._push` wraps `sync.push`, so `_notify` runs before the outer `COMMIT`. A failed `COMMIT` leaves mail about a
+rolled-back ticket.
+
+**Considered:** none yet.
+
+Code: [Assistant push](../src/gear_tracker/assistant.py), [Server push](../src/gear_tracker/sync.py).
+
+## The server's ticket-close event takes wall-clock time
+
+`_close_deleted_ticket` calls `events.append_server` without the push's `now`, so the close is stamped with the real
+clock.
+
+**Considered:** pass `now` through.
+
+Code: [Server push](../src/gear_tracker/sync.py).

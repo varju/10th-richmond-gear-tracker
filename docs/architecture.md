@@ -149,8 +149,11 @@ reason; the device keeps it and shows it rather than dropping it (NFR-DATA-01). 
 the write transaction that stores it, so two pushes binding one sticker cannot both pass. A database that cannot take
 the write in time (a lock held past the busy timeout, a full disk) fails the whole push with HTTP 503 `unavailable`.
 That is not a refusal: the device keeps everything unsent and retries with back-off, and events stored before the
-failure are matched by id. Work after an event is stored (the drift flag, the email, closing a deleted ticket) is logged
-if it fails; it never turns a stored event into a rejection.
+failure are matched by id. The drift flag and the close of a deleted ticket are written in the same transaction as the
+event, so another writer cannot leave them undone. A lock or disk failure there, or one that ends the transaction, is a
+503 like any other; any other failure there is logged and the event stands. After a device push commits, the email is
+read and sent once, and a failure is only logged: a resend of a stored event is skipped, so nothing after the commit
+runs again.
 
 **Pull** is a cursor over `seq`, a server counter assigned inside the insert transaction. It is not a cursor over
 `received_at`: two events can share a timestamp, and an event can commit after a later one has already been read, so a

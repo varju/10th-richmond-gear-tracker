@@ -150,10 +150,10 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
             incoming = _as_signed_in(incoming, principal.user_id)
             if incoming.get("device_id") != principal.device_id:
                 raise Rejected("device_id must be this device")
-            stored, fresh = _check_and_store(conn, principal, incoming, now)
+            stored, fresh = _check_and_store(conn, principal, incoming, now, measured_offset)
             accepted.append(stored.id)
             if fresh:
-                _follow_up(conn, stored, measured_offset, now)
+                _notify(conn, stored)
         except Rejected as exc:
             rejected.append({"id": incoming.get("id"), "reason": exc.reason})
             logger.warning(
@@ -165,6 +165,8 @@ def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | N
                 principal.device_id,
                 exc.reason,
             )
+        except Unavailable:
+            raise
         except Exception as exc:
             if retryable(exc):
                 # Locked past the busy timeout, or the disk: nothing is wrong with the event. Events
@@ -194,13 +196,13 @@ def _stored(conn: sqlite3.Connection, incoming: dict[str, Any]) -> events.Event 
 
 
 def _check_and_store(
-    conn: sqlite3.Connection, principal: Principal, incoming: dict[str, Any], received_at: int
+    conn: sqlite3.Connection, principal: Principal, incoming: dict[str, Any], received_at: int, measured_offset: int
 ) -> tuple[events.Event, bool]:
     """The stored event, and whether this call stored it.
 
     A resend of what is already stored stands, whatever has happened since, and takes no lock.
     Otherwise the resend check, the entity rules and the append share one write lock, so two pushes
-    cannot both pass a check only one may.
+    cannot both pass a check only one may. The drift flag and a deleted ticket's close are written under the same lock.
     """
     if (seen := _stored(conn, incoming)) is not None:
         return seen, False
@@ -212,6 +214,7 @@ def _check_and_store(
             return seen, False
         _check_entity_rules(conn, principal, incoming)
         stored = events.append(conn, incoming, received_at=received_at)
+        _follow_up(conn, stored, measured_offset, received_at)
         conn.execute("RELEASE push_event" if nested else "COMMIT")
         return stored, True
     except BaseException:
@@ -432,17 +435,39 @@ def _check_own_untouched_ticket(conn: sqlite3.Connection, principal: Principal, 
 
 
 def _follow_up(conn: sqlite3.Connection, stored: events.Event, measured_offset: int, now: int) -> None:
-    """Work after an event is stored. The event stands whatever happens here."""
+    """Writes that belong with the event, inside its transaction, so another writer cannot leave them undone.
+
+    A lock or disk failure undoes the event too, and the device sends it again. Any other failure is logged.
+    """
     steps = (
         ("drift check", partial(_check_drift, conn, stored, measured_offset, now)),
-        ("notification", partial(_notify_of, conn, stored)),
         ("ticket close", partial(_close_deleted_ticket, conn, stored)),
     )
     for name, step in steps:
+        conn.execute("SAVEPOINT follow_up")
         try:
             step()
-        except Exception:
-            logger.exception("%s for stored event %s from device %s failed", name, stored.id, stored.device_id)
+            conn.execute("RELEASE follow_up")
+        except Exception as exc:
+            if retryable(exc):
+                raise
+            if not conn.in_transaction:
+                # The error ended the transaction, taking the event with it.
+                logger.exception(
+                    "%s for event %s from device %s lost the transaction", name, stored.id, stored.device_id
+                )
+                raise Unavailable(BUSY) from exc
+            conn.execute("ROLLBACK TO follow_up")
+            conn.execute("RELEASE follow_up")
+            logger.exception("%s for event %s from device %s failed", name, stored.id, stored.device_id)
+
+
+def _notify(conn: sqlite3.Connection, stored: events.Event) -> None:
+    """After the commit, so a device push sends no mail for an event that was rolled back. A failure is logged."""
+    try:
+        _notify_of(conn, stored)
+    except Exception:
+        logger.exception("notification for stored event %s from device %s failed", stored.id, stored.device_id)
 
 
 def _check_drift(conn: sqlite3.Connection, event: events.Event, measured_offset: int, now: int) -> None:
