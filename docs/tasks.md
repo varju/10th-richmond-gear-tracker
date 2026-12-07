@@ -70,16 +70,6 @@ category.
 
 Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
 
-### A late check-out's own gear can clash on the added days
-
-Bug. The end date moves out before the gear being checked out joins the event, so the clash check never counts that
-gear. The incoming item or stack can itself clash on the added days, and the date still moves.
-
-**Considered:** add the incoming item, or the stack's raised count, to the draft passed to `conflicts`.
-
-Code: [`extendToToday`](../client/src/lib/reservations.ts), [`join`](../client/src/lib/movement.ts),
-[`_join_event`](../src/gear_tracker/assistant.py).
-
 ### A moved calendar instance can drop another on the same start
 
 Bug. Two rows of one series on the same start, such as an override moved onto a date that already has an occurrence,

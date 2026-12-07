@@ -1049,6 +1049,110 @@ test("the end date stays put when an event it already clashes with would be shor
   expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03", items: [f.t1, f.stove] });
 });
 
+test("the end date stays put when the gear checked out clashes on the added days (FR-RES-39)", async () => {
+  const f = await fixture();
+  clock = Date.UTC(2026, 9, 3, 18);
+  await mv.checkOut(store, f.tarp, { event: "Fall Camp" });
+  const id = made("Fall Camp")[0]!.id;
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-05",
+    ends: "2026-10-08",
+    items: [f.stove],
+    generics: [],
+  });
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOut(store, f.stove, { event: "Fall Camp" });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03", items: [f.tarp, f.stove] });
+});
+
+test("the end date moves out when the gear checked out clashes with nobody (FR-RES-39)", async () => {
+  const f = await fixture();
+  clock = Date.UTC(2026, 9, 3, 18);
+  await mv.checkOut(store, f.tarp, { event: "Fall Camp" });
+  const id = made("Fall Camp")[0]!.id;
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-05",
+    ends: "2026-10-08",
+    items: [f.t1],
+    generics: [],
+  });
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOut(store, f.stove, { event: "Fall Camp" });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-06", items: [f.tarp, f.stove] });
+});
+
+test("the end date stays put when a unit with room on a generic line is named elsewhere (FR-RES-39)", async () => {
+  const f = await fixture();
+  clock = Date.UTC(2026, 9, 3, 18);
+  const id = await res.createReservation(store, {
+    event: "Fall Camp",
+    starts: "2026-10-03",
+    ends: "2026-10-03",
+    items: [],
+    generics: [{ item_id: f.tents, quantity: 2 }],
+  });
+  await mv.checkOut(store, f.t2, { event: "Fall Camp", reservation_id: id });
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-05",
+    ends: "2026-10-08",
+    items: [f.t1],
+    generics: [],
+  });
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOut(store, f.t1, { event: "Fall Camp" });
+  expect(inv.item(store.state, f.t1)!.movement).toMatchObject({ reservation_id: id });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03" });
+});
+
+test("the end date stays put when a unit overflowing its generic line clashes on the added days (FR-RES-39)", async () => {
+  const f = await fixture();
+  clock = Date.UTC(2026, 9, 3, 18);
+  const id = await res.createReservation(store, {
+    event: "Fall Camp",
+    starts: "2026-10-03",
+    ends: "2026-10-03",
+    items: [],
+    generics: [{ item_id: f.tents, quantity: 1 }],
+  });
+  await mv.checkOut(store, f.t2, { event: "Fall Camp", reservation_id: id });
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-05",
+    ends: "2026-10-08",
+    items: [],
+    generics: [{ item_id: f.tents, quantity: 2 }],
+  });
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOut(store, f.t1, { event: "Fall Camp" });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03" });
+});
+
+test("the end date stays put when a stack's count clashes on the added days (FR-RES-39)", async () => {
+  const f = await fixture();
+  const bowls = await act.createPool(store, { name: "Bowls" }, 10);
+  clock = Date.UTC(2026, 9, 3, 18);
+  await mv.checkOut(store, f.tarp, { event: "Fall Camp" });
+  const id = made("Fall Camp")[0]!.id;
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-05",
+    ends: "2026-10-08",
+    items: [],
+    generics: [{ item_id: bowls, quantity: 6 }],
+  });
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOutPool(store, bowls, { count: 6, event: "Fall Camp" });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03" });
+});
+
 test("a clash on the event's own days alone does not stop its end date moving out (FR-RES-39)", async () => {
   const f = await fixture();
   clock = Date.UTC(2026, 9, 3, 18);

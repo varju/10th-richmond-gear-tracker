@@ -593,15 +593,34 @@ function idsWithGearOut(state: State): Set<string> {
   return found;
 }
 
+/** The reservation's gear once this item joins, for a clash check. */
+function withGear(state: State, r: Reservation, itemId: string) {
+  const id = resolveItem(state, itemId);
+  const it = item(state, id);
+  const lists = { items: r.items, generics: r.generics };
+  if (!it || new Set(namedItems(state, r)).has(id)) return lists;
+  const change = extraChange(state, r, id);
+  if (isPool(it)) {
+    if (change?.kind !== "quantity") return lists;
+    const rest = r.generics.filter((g) => g.item_id !== id);
+    return { items: r.items, generics: [...rest, { item_id: id, quantity: change.quantity }] };
+  }
+  const generics = change
+    ? r.generics
+    : r.generics.map((g) => (g.item_id === it.parent_id ? { ...g, quantity: g.quantity - 1 } : g));
+  return { items: [...r.items, id], generics };
+}
+
 /**
  * A check-out joined this reservation after it ended: its end date moves out to today (FR-RES-39),
- * unless any added day would clash with another reservation (FR-RES-05).
+ * unless any added day would clash with another reservation (FR-RES-05), counting the gear that joins.
  */
-export async function extendToToday(store: Store, id: string): Promise<void> {
+export async function extendToToday(store: Store, id: string, itemId: string): Promise<void> {
   const r = reservation(store.state, id);
   const today = todayIso(store.now());
   if (!r || r.ends >= today) return;
-  if (conflicts(store.state, { ...r, starts: shiftIso(r.ends, 1), ends: today }, id).length > 0) return;
+  const draft = { ...r, ...withGear(store.state, r, itemId), starts: shiftIso(r.ends, 1), ends: today };
+  if (conflicts(store.state, draft, id).length > 0) return;
   await updateReservation(store, id, { ends: today });
 }
 

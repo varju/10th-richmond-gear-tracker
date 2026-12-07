@@ -75,7 +75,7 @@ async function planned(store: Store, options: MoveOptions) {
 
 /** The gear joins the reservation's list, and an ended reservation runs to today (FR-RES-39). */
 async function join(store: Store, reservationId: string, itemId: string) {
-  await extendToToday(store, reservationId);
+  await extendToToday(store, reservationId, itemId);
   await addExtra(store, reservationId, itemId);
 }
 

@@ -2968,6 +2968,92 @@ def test_a_clash_on_the_events_own_days_alone_does_not_stop_its_end_date_moving_
     assert camp["ends"] == views.today(now)
 
 
+def test_the_end_date_stays_put_when_the_gear_checked_out_clashes_on_the_added_days(db_path, tools, monkeypatch):
+    now = events.now_ms()
+    today = views.today(now)
+    monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    monkeypatch.setattr(assistant, "now_ms", lambda: now)
+    assistant.create_reservation("Other", today, today, items=[tools["stove"]])
+
+    assistant.check_out(tools["stove"], event="Fall Camp")
+    [camp] = _reservations_named(db_path, "Fall Camp")
+    assert camp["ends"] < today
+    assert camp["items"] == [tools["t1"], tools["stove"]]
+
+
+def test_the_end_date_moves_out_when_the_gear_checked_out_clashes_with_nobody(db_path, tools, monkeypatch):
+    now = events.now_ms()
+    today = views.today(now)
+    monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    monkeypatch.setattr(assistant, "now_ms", lambda: now)
+    assistant.create_reservation("Other", today, today, items=[tools["t2"]])
+
+    assistant.check_out(tools["stove"], event="Fall Camp")
+    [camp] = _reservations_named(db_path, "Fall Camp")
+    assert camp["ends"] == today
+
+
+def test_the_end_date_stays_put_when_a_unit_with_room_on_a_generic_line_is_named_elsewhere(db_path, tools):
+    now = events.now_ms()
+    today = views.today(now)
+    then = views.today(now - 3 * 86_400_000)
+    camp = assistant.create_reservation(
+        "Fall Camp", then, then, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=2)]
+    )["reservation_id"]
+    assistant.create_reservation("Other", today, today, items=[tools["t1"]])
+    assistant.check_out(tools["t2"], event="Fall Camp", reservation_id=camp)
+
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    assert entity(db_path, "reservation", camp)["ends"] == then
+    assert entity(db_path, "item", tools["t1"])["movement"]["reservation_id"] == camp
+
+
+def test_the_end_date_stays_put_when_a_pool_count_clashes_on_the_added_days(db_path, tools, pool_id):
+    now = events.now_ms()
+    today = views.today(now)
+    then = views.today(now - 3 * 86_400_000)
+    camp = assistant.create_reservation("Fall Camp", then, then)["reservation_id"]
+    assistant.check_out(tools["t1"], event="Fall Camp", reservation_id=camp)
+    assistant.create_reservation("Other", today, today, generics=[assistant.GenericLine(item_id=pool_id, quantity=15)])
+
+    assistant.check_out(pool_id, event="Fall Camp", count=6)
+    assert entity(db_path, "reservation", camp)["ends"] == then
+
+
+def test_the_end_date_stays_put_when_a_unit_overflows_its_generic_line_into_a_clash(db_path, tools):
+    now = events.now_ms()
+    today = views.today(now)
+    then = views.today(now - 3 * 86_400_000)
+    camp = assistant.create_reservation(
+        "Fall Camp", then, then, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)]
+    )["reservation_id"]
+    assistant.create_reservation(
+        "Other", today, today, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=2)]
+    )
+    assistant.check_out(tools["t2"], event="Fall Camp", reservation_id=camp)
+
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    assert entity(db_path, "reservation", camp)["ends"] == then
+
+
+def test_a_transfer_under_the_same_event_does_not_count_the_gear_twice(db_path, tools, bob):
+    now = events.now_ms()
+    today = views.today(now)
+    then = views.today(now - 3 * 86_400_000)
+    camp = assistant.create_reservation(
+        "Fall Camp", then, then, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)]
+    )["reservation_id"]
+    assistant.check_out(tools["t1"], event="Fall Camp", reservation_id=camp)
+    assistant.create_reservation(
+        "Other", today, today, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=2)]
+    )
+
+    assistant.transfer(tools["t1"], to_user_id=bob, event="Fall Camp")
+    assert entity(db_path, "reservation", camp)["ends"] == today
+
+
 def test_a_unit_counts_against_its_generics_line_and_a_named_item_is_not_added_again(db_path, tools):
     today = views.today(events.now_ms())
     assistant.create_reservation(

@@ -1914,6 +1914,7 @@ def _extra_gear_draft(
         1
         for u in views.units_of(state, line["item_id"])
         if u["id"] not in named
+        and u["id"] != item_id
         and u.get("status") == "out"
         and (u.get("movement") or {}).get("reservation_id") == r["id"]
     )
@@ -1922,6 +1923,29 @@ def _extra_gear_draft(
             "reservation", r["id"], "quantity_changed", {"item_id": line["item_id"], "quantity": line["quantity"] + 1}
         )
     return None
+
+
+def _gear_with(
+    state: dict[str, Any], r: dict[str, Any], it: dict[str, Any], extra: dict[str, Any] | None
+) -> dict[str, Any]:
+    """The reservation's gear once this item joins, for a clash check. Mirrors withGear in reservations.ts."""
+    item_id = views.resolve_item(state, it["id"])
+    items = list(r.get("items") or [])
+    generics = list(r.get("generics") or [])
+    it = views.item(state, item_id) or it
+    if item_id in set(views.named_items(state, r)):
+        return {"items": items, "generics": generics}
+    if views.is_pool(it):
+        if extra:
+            line = extra["payload"]
+            generics = [g for g in generics if g["item_id"] != item_id]
+            generics.append({"item_id": item_id, "quantity": line["quantity"]})
+        return {"items": items, "generics": generics}
+    if extra is None:
+        generics = [
+            {**g, "quantity": g["quantity"] - 1} if g["item_id"] == it.get("parent_id") else g for g in generics
+        ]
+    return {"items": [*items, item_id], "generics": generics}
 
 
 def _join_event(
@@ -1939,18 +1963,20 @@ def _join_event(
     today = views.today(now_ms())
     name = " ".join(name.split())
     r: dict[str, Any] | None = _reservation_for_check_out(state, name, today)
+    ended = r is not None and r["ends"] < today
     if r is None:
         reservation_id = new_ulid()
         draft = _clean_draft({"event": name, "starts": today, "ends": today})
         drafts.append(_draft("reservation", reservation_id, "created", draft))
         r = {**draft, "id": reservation_id}
-    elif r["ends"] < today:
+    extra = _extra_gear_draft(state, r, it, count)
+    if ended:
         added = (datetime.date.fromisoformat(r["ends"]) + datetime.timedelta(days=1)).isoformat()
-        if not clashes.conflicts(state, {**r, "starts": added, "ends": today}, r["id"]):
+        draft = {**r, **_gear_with(state, r, it, extra), "starts": added, "ends": today}
+        if not clashes.conflicts(state, draft, r["id"]):
             drafts.append(
                 _draft("reservation", r["id"], "field_changed", {"field": "ends", "value": today, "old": r["ends"]})
             )
-    extra = _extra_gear_draft(state, r, it, count)
     if extra:
         (drafts if after is None else after).append(extra)
     return r["id"]
