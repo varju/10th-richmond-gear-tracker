@@ -489,7 +489,7 @@ def _follow_up(conn: sqlite3.Connection, stored: events.Event, measured_offset: 
     """
     steps = (
         ("drift check", partial(_check_drift, conn, stored, measured_offset, now)),
-        ("ticket close", partial(_close_deleted_ticket, conn, stored)),
+        ("ticket close", partial(_close_deleted_ticket, conn, stored, now)),
     )
     for name, step in steps:
         conn.execute("SAVEPOINT follow_up")
@@ -540,14 +540,14 @@ def _notify_of(conn: sqlite3.Connection, event: events.Event) -> None:
         notify.repair_raised(conn, event.entity_id, item_id, description, event.actor_id)
 
 
-def _close_deleted_ticket(conn: sqlite3.Connection, event: events.Event) -> None:
+def _close_deleted_ticket(conn: sqlite3.Connection, event: events.Event, now: int) -> None:
     """Older app builds do not know `deleted` (FR-REP-10). Closed, the item is no longer flagged there."""
     if event.entity_type != "repair" or event.type != "field_changed" or event.payload.get("field") != "deleted":
         return
     ticket = derived.get_entity(conn, "repair", event.entity_id) or {}
     if views.is_open(ticket):
         closed = {"field": "state", "value": "wont_fix", "old": ticket.get("state")}
-        events.append_server(conn, event.actor_id, "repair", event.entity_id, "field_changed", closed)
+        events.append_server(conn, event.actor_id, "repair", event.entity_id, "field_changed", closed, now)
 
 
 def pull(

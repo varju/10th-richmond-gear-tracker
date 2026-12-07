@@ -1529,6 +1529,19 @@ def test_a_writer_after_the_store_cannot_leave_a_deleted_ticket_open(db, db_path
     assert (derived.get_entity(db, "repair", "t1") or {}).get("state") == "wont_fix"
 
 
+def test_the_server_close_of_a_deleted_ticket_carries_the_push_time(db):
+    ticket = {"entity_type": "repair", "entity_id": "t1"}
+    raise_ = own(USER, type="created", payload={"item_id": "tent-1", "description": "zip"}, **ticket)
+    gone = own(USER, device_seq=2, payload={"field": "deleted", "value": True, "old": None}, **ticket)
+    pushed_at = T0 + 12_345
+    body = batch(USER, raise_, gone, client_time=pushed_at)
+    assert push(db, USER, body, now=pushed_at)["rejected"] == []
+    close = db.execute(
+        "SELECT occurred_at, received_at FROM events WHERE entity_id = 't1' AND device_id = ?", (events.SERVER_DEVICE,)
+    ).fetchone()
+    assert (close["occurred_at"], close["received_at"]) == (pushed_at, pushed_at)
+
+
 def test_deleting_a_ticket_that_is_already_closed_leaves_its_state(db):
     raised = {"entity_type": "repair", "type": "created", "payload": {"item_id": "tent-1", "description": "zip"}}
     closed = {"field": "state", "value": "resolved", "old": "open"}

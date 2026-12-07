@@ -78,15 +78,6 @@ falls back to its first occurrence.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
 
-### The server's ticket-close event takes wall-clock time
-
-Bug. `_close_deleted_ticket` calls `events.append_server` without the push's `now`, so the close is stamped with the
-real clock.
-
-**Considered:** pass `now` through.
-
-Code: [Server push](../src/gear_tracker/sync.py).
-
 ### Native printing hides errors
 
 Bug. The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion
