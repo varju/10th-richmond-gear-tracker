@@ -51,16 +51,6 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
-### CSV import picks one of two categories with the same name
-
-Bug. Import maps names to ids keeping one id per name. Two phones offline can each create a category with the same name,
-and an import that edits an item's categories then moves it out of the one it was in.
-
-**Considered:** resolve names to the ids the item already has first, or refuse a name that matches more than one live
-category.
-
-Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
-
 ### A moved calendar instance can drop another on the same start
 
 Bug. Two rows of one series on the same start, such as an override moved onto a date that already has an occurrence,

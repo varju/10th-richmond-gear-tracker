@@ -751,7 +751,7 @@ def apply(conn: sqlite3.Connection, text: str, actor_id: str, now: int | None = 
                 if ch["field"] == "home_location_id" and value is not None:
                     value = locations[value]
                 elif ch["field"] == "category_ids":
-                    value = [categories[name] for name in value]
+                    value = _category_ids(state, categories, ch["old_raw"], value)
                     payload["added"] = [cid for cid in value if cid not in ch["old_raw"]]
                     payload["removed"] = [cid for cid in ch["old_raw"] if cid not in value]
                 payload["value"] = value
@@ -767,6 +767,14 @@ def apply(conn: sqlite3.Connection, text: str, actor_id: str, now: int | None = 
         "created_locations": list(p.new_locations),
         "created_categories": list(p.new_categories),
     }
+
+
+def _category_ids(state: State, categories: dict[str, str], old_ids: list[str], names: list[str]) -> list[str]:
+    """Ids the item already has under a name win over the name map, which holds one id per name."""
+    held: dict[str, list[str]] = {}
+    for cid in old_ids:
+        held.setdefault(views.category_name(state, cid), []).append(cid)
+    return [cid for name in names for cid in held.get(name) or [categories[name]]]
 
 
 def _resolve_payload(payload: dict[str, Any], locations: dict[str, str], categories: dict[str, str]) -> dict[str, Any]:
