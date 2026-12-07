@@ -5,6 +5,7 @@ import {
   outUnder,
   past,
   type Reservation,
+  overStock,
   reserveFromEvent,
   todayIso,
   type Unplanned,
@@ -33,13 +34,16 @@ export function countLabel(r: Reservation): string {
   return plural(n, "item");
 }
 
-function Rows({ list, counts }: { list: Reservation[]; counts: Map<string, string[]> }) {
+function Rows({ list, counts, short }: { list: Reservation[]; counts: Map<string, string[]>; short?: Set<string> }) {
   return (
     <ul className="items">
       {list.map((r) => (
         <li key={r.id}>
           <RouteLink className="item" to={`/events/${r.id}`}>
-            <span className="item-name">{r.event}</span>
+            <span>
+              <span className="item-name">{r.event}</span>
+              {short?.has(r.id) && <span className="badge">More than we have</span>}
+            </span>
             <span className="muted small">
               {[datesLabel(r), countLabel(r), ...(counts.get(r.id) ?? [])].join(" · ")}
             </span>
@@ -175,6 +179,7 @@ export function Reservations({ store }: { store: Store }) {
   const { now } = useShell();
   const today = todayIso(now());
   const ahead = upcoming(store.state, today);
+  const short = new Set(ahead.filter((r) => overStock(store.state, r).length > 0).map((r) => r.id));
   const ended = past(store.state, today);
   const under = outUnder(store.state, [...ahead, ...ended]);
   const counts = new Map<string, string[]>();
@@ -217,7 +222,7 @@ export function Reservations({ store }: { store: Store }) {
     >
       <CurrentEvent event={event} waiting={awaitingAnswer(store.meta, now())} />
       {ended.length === 0 && ahead.length === 0 && loose.length === 0 && <p>No events.</p>}
-      {ahead.length > 0 && <Rows list={ahead} counts={counts} />}
+      {ahead.length > 0 && <Rows list={ahead} counts={counts} short={short} />}
       {loose.length > 0 && <UnplannedRows store={store} list={loose} now={now} />}
       {notBack.length > 0 && (
         <details className="filters" open>

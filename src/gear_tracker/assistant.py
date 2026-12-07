@@ -312,6 +312,13 @@ def _refused(state: dict[str, Any], draft: dict[str, Any], exclude_id: str | Non
     }
 
 
+def _over_stock_now(state: dict[str, Any], r: dict[str, Any], today: str) -> list[dict[str, Any]]:
+    """What a live event alone asks for more of than we have (FR-RES-62). Nothing once it has ended or is cancelled."""
+    if r.get("cancelled") or (r.get("ends") or "") < today:
+        return []
+    return clashes.over_stock(state, r)
+
+
 # --- what the tools answer with -----------------------------------------------------------------
 
 
@@ -661,6 +668,8 @@ def list_reservations(upcoming_only: StrictBool = True) -> dict[str, Any]:
 
     `out` counts the gear out under each. Until it ends, that leaves out gear at someone's home,
     and `at_home` counts it, with the named items at someone's home under any event.
+    `over_stock` is true when an event not yet ended alone asks for more of something than we have;
+    `get_reservation` says what.
     """
     with _open() as (conn, _who):
         state = _state(conn)
@@ -674,6 +683,7 @@ def list_reservations(upcoming_only: StrictBool = True) -> dict[str, Any]:
             n = under.get(r["id"], {"all": 0, "home": 0})
             # Before it ends, gear at someone's home is not with the camp (FR-RES-36).
             brief["out"] = n["all"] if ended else n["all"] - n["home"]
+            brief["over_stock"] = bool(_over_stock_now(state, r, today))
             if not ended:
                 brief["at_home"] = views.at_home_count(state, r, n["home"])
             listed.append(brief)
@@ -681,12 +691,14 @@ def list_reservations(upcoming_only: StrictBool = True) -> dict[str, Any]:
 
 
 def get_reservation(reservation_id: str) -> dict[str, Any]:
-    """One reservation: its gear list, what is packed, what is still to pack, what is not back, and any clash."""
+    """One reservation: its gear list, what is packed, what is still to pack, what is not back,
+    any clash, and anything it alone asks more of than we have."""
     with _open() as (conn, _who):
         state = _state(conn)
         r = _reservation(state, reservation_id)
         rem = views.remaining(state, r)
         out = views.outstanding(state, r)
+        today = views.today(now_ms())
         return {
             **_reservation_brief(state, r),
             "cancelled": bool(r.get("cancelled")),
@@ -697,6 +709,7 @@ def get_reservation(reservation_id: str) -> dict[str, Any]:
             "not_returned": out["items"],
             "generic_out": out["generics"],
             "clashes": clashes.conflicts(state, r, reservation_id),
+            "over_stock": _over_stock_now(state, r, today),
         }
 
 

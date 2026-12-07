@@ -52,6 +52,8 @@ What the app does differently.
 - Changing an item's categories records which were added and removed, so a category another phone added or removed
   meanwhile stays.
 - A category name with a semicolon is refused when added or renamed.
+- An event that alone asks for more of something than we have, such as after a unit is retired, says so on its page
+  until it ends, and **Events** marks it.
 
 ## Chores
 

@@ -991,6 +991,49 @@ def test_an_event_already_over_stock_can_be_edited_unless_it_asks_for_more(tools
     assert raised["over_stock"] == [{"item_id": tools["tents"], "name": "4-person tent", "wanted": 4, "owned": 2}]
 
 
+def test_an_event_over_stock_says_so_when_read(tools):
+    made = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)])
+    made = made["reservation_id"]
+    assert assistant.get_reservation(made)["over_stock"] == []
+    row = next(r for r in assistant.list_reservations()["reservations"] if r["reservation_id"] == made)
+    assert row["over_stock"] is False
+
+    assistant.retire_item(tools["t3"])
+
+    assert assistant.get_reservation(made)["over_stock"] == [
+        {"item_id": tools["tents"], "name": "4-person tent", "wanted": 3, "owned": 2}
+    ]
+    row = next(r for r in assistant.list_reservations()["reservations"] if r["reservation_id"] == made)
+    assert row["over_stock"] is True
+
+
+def test_a_past_or_cancelled_event_over_stock_says_nothing(tools):
+    tents = [assistant.GenericLine(item_id=tools["tents"], quantity=3)]
+    old = assistant.create_reservation(event="Last spring", starts="2020-04-01", ends="2020-04-03", generics=tents)
+    old = old["reservation_id"]
+    soon = assistant.create_reservation(**FALL, generics=tents)["reservation_id"]
+    assistant.retire_item(tools["t3"])
+
+    assert assistant.get_reservation(old)["over_stock"] == []
+    listed = assistant.list_reservations(upcoming_only=False)["reservations"]
+    assert [(r["reservation_id"], r["over_stock"]) for r in listed] == [(old, False), (soon, True)]
+
+    assistant.cancel_reservation(soon)
+    assert assistant.get_reservation(soon)["over_stock"] == []
+
+
+def test_an_event_over_stock_still_says_so_on_its_last_day(tools, monkeypatch):
+    made = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)])
+    made = made["reservation_id"]
+    assistant.retire_item(tools["t3"])
+    last_day = int(datetime.datetime(2099, 10, 4, 12, tzinfo=datetime.UTC).timestamp() * 1000)
+    monkeypatch.setattr(assistant, "now_ms", lambda: last_day)
+
+    assert assistant.get_reservation(made)["over_stock"] != []
+    row = next(r for r in assistant.list_reservations()["reservations"] if r["reservation_id"] == made)
+    assert row["over_stock"] is True
+
+
 def test_over_stock_is_named_before_a_clash(tools):
     first = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)])
     assert first["saved"] is True

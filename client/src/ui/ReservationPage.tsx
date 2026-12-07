@@ -11,6 +11,8 @@ import {
   resolveItem,
 } from "../lib/inventory";
 import {
+  describeOverStock,
+  overStock,
   cancelReservation,
   checkOutPoolLine,
   claimable,
@@ -179,6 +181,7 @@ export function ReservationPage({
   const unpacked = new Set(rem.items.map((it) => it.id));
   const today = todayIso(now());
   const over = r.ends < today;
+  const short = r.cancelled || over ? [] : overStock(state, r);
   const started = r.starts <= today;
   const returning = started && (mode ?? (over ? "returning" : "packing")) === "returning";
   const owed = returning ? outstanding(state, r) : { items: [], generics: [] };
@@ -421,6 +424,11 @@ export function ReservationPage({
       </h2>
       <p>{datesLabel(r)}</p>
       {addedBy && <p className="muted small">{addedBy}</p>}
+      {short.length > 0 && (
+        <p className="notice" role="note">
+          {describeOverStock(short)}
+        </p>
+      )}
       {clashes.length > 0 && (
         <p className="notice" role="note">
           Needed for {clashes.map((c) => `${c.event} (${c.detail})`).join("; ")}.

@@ -460,6 +460,50 @@ test("an event already over stock can still be renamed (FR-RES-61)", async () =>
   await waitFor(() => expect(res.reservation(store.state, cub)?.event).toBe("Cub camp 2"));
 });
 
+test("an upcoming event over stock says so on its page (FR-RES-62)", async () => {
+  await act.retireItem(store, t2);
+  renderInShell(<ReservationPage store={store} id={fall} />, () => T0);
+  expect(screen.getByRole("note")).toHaveTextContent("More than we have: 2 × 4-person tent, we have 1.");
+});
+
+test("a past or cancelled event over stock gives no warning (FR-RES-62)", async () => {
+  await act.retireItem(store, t2);
+  const { unmount } = renderInShell(<ReservationPage store={store} id={fall} />, () =>
+    Date.parse("2026-10-10T12:00:00Z"),
+  );
+  expect(screen.queryByText(/More than we have/)).toBeNull();
+  unmount();
+  await res.cancelReservation(store, fall);
+  renderInShell(<ReservationPage store={store} id={fall} />, () => T0);
+  expect(screen.queryByText(/More than we have/)).toBeNull();
+});
+
+test("an event over stock still says so on its last day (FR-RES-62, FR-RES-63)", async () => {
+  await act.retireItem(store, t2);
+  const lastDay = () => Date.parse("2026-10-04T12:00:00Z");
+  const { unmount } = renderInShell(<ReservationPage store={store} id={fall} />, lastDay);
+  expect(screen.getByRole("note")).toHaveTextContent("More than we have");
+  unmount();
+  navigate("/events");
+  renderInShell(<Reservations store={store} />, lastDay);
+  expect(screen.getByRole("link", { name: /Fall Camp/ })).toHaveTextContent("More than we have");
+});
+
+test("the Events page marks an upcoming event over stock, not a past one (FR-RES-63)", async () => {
+  await res.createReservation(store, {
+    event: "Spring camp",
+    starts: "2025-04-10",
+    ends: "2025-04-12",
+    items: [],
+    generics: [{ item_id: tents, quantity: 2 }],
+  });
+  await act.retireItem(store, t2);
+  navigate("/events");
+  renderInShell(<Reservations store={store} />, () => T0);
+  expect(screen.getByRole("link", { name: /Fall Camp/ })).toHaveTextContent("More than we have");
+  expect(screen.getAllByText("More than we have", { selector: ".badge" })).toHaveLength(1);
+});
+
 test("two camps saved on two devices are named against each other on the page (FR-RES-05)", async () => {
   // Nothing checked this one, as if it came in a sync from another device.
   await res.createReservation(store, {

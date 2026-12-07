@@ -20,17 +20,6 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Should
 
-### A saved event over stock shows no warning
-
-Bug. An event can end up asking for more than we own after it is saved: a unit retired, a stack written off, or a save
-from an older app build or an offline phone. The event page and `get_reservation` list only clashes, so nobody sees it
-until the locker.
-
-**Decided:** show `overStock` on the event page and mark the event in the events list. Return `over_stock` from
-`get_reservation` and flag it in `list_reservations`. Past and cancelled events get no warning.
-
-Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
-
 ### The server's today follows the machine's zone
 
 Bug. `views.today` uses the process's `TZ`, which `compose.yaml` defaults to UTC. `_checked_in_from_today` and
