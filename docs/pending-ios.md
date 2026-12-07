@@ -65,3 +65,4 @@ What the app does differently.
 - The Quartermaster guide says a stack needs every count back and none missing before it is deleted.
 - Sync drops a reply another tab overtook, and trims from the stored records, for the web's second tab.
 - The Quartermaster guide says how to use **Settings** > **Backups**.
+- An event's stack line no longer shows 0 for a moment when stock comes back in.

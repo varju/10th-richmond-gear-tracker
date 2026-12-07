@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import {
   compareNames,
   displayName,
@@ -51,14 +51,10 @@ const MODES = [
 function PoolCheckout({ store, r, itemId, max }: { store: Store; r: Reservation; itemId: string; max: number }) {
   const pool = item(store.state, itemId);
   const have = pool ? Math.max(0, poolCounts(pool).in) : 0;
-  const [count, setCount] = useState(String(Math.min(max, have)));
-  const [touched, setTouched] = useState(false);
+  const [typed, setTyped] = useState<string | null>(null);
+  const count = typed ?? String(Math.min(max, have));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!touched) setCount(String(Math.min(max, have)));
-  }, [max, have, touched]);
 
   async function go() {
     const n = Number.parseInt(count, 10);
@@ -87,8 +83,7 @@ function PoolCheckout({ store, r, itemId, max }: { store: Store; r: Reservation;
         aria-label={`How many ${nameOf(store.state, itemId)} to check out`}
         value={count}
         onChange={(e) => {
-          setTouched(true);
-          setCount(e.target.value);
+          setTyped(e.target.value);
           setError(null);
         }}
       />
