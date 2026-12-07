@@ -70,6 +70,15 @@ and comes back, it offers a number no longer in, and **Check out** fails with an
 
 Code: [`PoolCheckout`](../client/src/ui/ReservationPage.tsx).
 
+### A photo can be uploaded onto a deleted or merged item
+
+Bug. `photos.already` refuses a deleted repair ticket but accepts an item that is deleted or merged away. A phone that
+was offline during the merge gets a 200 and drops its copy, and no page shows the photo.
+
+**Decided:** refuse it as a deleted ticket is refused, so the phone lists the photo as refused and keeps it.
+
+Code: [`already`](../src/gear_tracker/photos.py).
+
 ## Could
 
 ### An off-site sync can still empty the daily folder
