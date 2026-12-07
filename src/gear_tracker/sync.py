@@ -283,6 +283,20 @@ def _check_deletable(conn: sqlite3.Connection, item_id: str) -> None:
         raise Rejected("return it before deleting it")
 
 
+def _check_joins_pool(conn: sqlite3.Connection, item_id: str) -> None:
+    """A device folds a generic's units, then the generic, into a stack (FR-INV-40), checked against its own state.
+    A unit another phone checked out meanwhile stays out, and its generic stays with it."""
+    it = derived.get_entity(conn, "item", item_id) or {}
+    if it.get("pool"):
+        return
+    if it.get("status") == "out":
+        raise Rejected("return it first")
+    if it.get("missing") or it.get("retired"):
+        raise Rejected("it is missing or retired")
+    if it.get("generic") and _has_units(conn, item_id):
+        raise Rejected("its units are not all in the stack")
+
+
 def _is_fold(conn: sqlite3.Connection, source_id: Any, target_id: Any) -> bool:
     """Whether a merge only reshapes one thing, which anyone may do, rather than saying two records
     are one thing, which an Admin does (FR-INV-13).
@@ -348,6 +362,8 @@ def _check_entity_rules(conn: sqlite3.Connection, principal: Principal, incoming
         # A pool has no units (FR-INV-34): moving one under a pool is refused, whether at creation or later.
         if field == "parent_id" and _is_pool(conn, value):
             raise Rejected("a pool has no units")
+        if field == "merged_into" and _is_pool(conn, value):
+            _check_joins_pool(conn, str(incoming.get("entity_id")))
         if (
             field == "merged_into"
             and principal.role != "admin"

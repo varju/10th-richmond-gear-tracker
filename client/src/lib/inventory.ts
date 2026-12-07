@@ -306,6 +306,52 @@ export const unitsOf = (state: State, genericId: string): Item[] =>
     .filter((it) => it.parent_id === genericId && !it.merged_into)
     .sort(byNumber);
 
+/**
+ * Why each unit in the way, or a booking by count on the generic, stops it becoming a counted stack
+ * (FR-INV-40), e.g. "#2 has a code". Empty when every unit is unused. Mirrors pool_blockers in views.py.
+ */
+export function poolBlockers(state: State, genericId: string, today: string): string[] {
+  const out: string[] = [];
+  for (const u of unitsOf(state, genericId)) {
+    const why = unusedBlocker(state, u, today);
+    if (why) out.push(`#${numberOf(u) || "?"} ${why}`);
+  }
+  const live = Object.values(state.reservation ?? {}).filter((r) => !r.cancelled && String(r.ends) >= today);
+  if (live.some((r) => ((r.generics as { item_id: string }[] | undefined) ?? []).some((g) => g.item_id === genericId)))
+    out.push("booked by count on an event");
+  return out;
+}
+
+function unusedBlocker(state: State, u: Item, today: string): string | null {
+  if (u.retired) return "is retired";
+  if (u.missing) return "is missing";
+  if (u.status === "out") return "is out";
+  if (codesFor(state, u.id).length) return "has a code";
+  const own = aliases(state, u.id);
+  const records = own.map((id) => item(state, id)).filter((x): x is Item => !!x);
+  if (Object.values(state.repair ?? {}).some((r) => !r.deleted && own.includes(r.item_id as string)))
+    return "has a repair ticket";
+  if (records.some((r) => r.notes?.length)) return "has notes";
+  if (records.some((r) => ((r as { photos?: unknown[] }).photos ?? []).length)) return "has photos";
+  if (
+    Object.values(state.reservation ?? {}).some(
+      (r) =>
+        !r.cancelled &&
+        String(r.ends) >= today &&
+        ((r.items as string[] | undefined) ?? []).some((id) => own.includes(id)),
+    )
+  )
+    return "is on an event";
+  if (u.modified_at !== u.added_at || records.some((r) => r.movement || r.reading !== undefined)) return "has history";
+  return null;
+}
+
+/** "#1 has a code, #2 is out, #3 has history, and 4 more". */
+export function describeBlockers(blockers: string[]): string {
+  const shown = blockers.slice(0, 3).join(", ");
+  return blockers.length > 3 ? `${shown}, and ${blockers.length - 3} more` : shown;
+}
+
 /** Gear away from the shelf: a single item out, a pool with any holder's count, or a generic with a unit out. Mirrors has_gear_out in views.py. */
 export function hasGearOut(state: State, it: Item): boolean {
   if (isPool(it)) return poolCounts(it).out.length > 0;

@@ -47,6 +47,8 @@ import {
   search,
   takesUnits,
   unitsOf,
+  poolBlockers,
+  describeBlockers,
 } from "../lib/inventory";
 import { itemReservations } from "../lib/itemReservations";
 import {
@@ -721,11 +723,11 @@ function MarkMissing({ store, it, onDone }: { store: Store; it: Item; onDone: ()
 }
 
 /**
- * A generic with no units becomes a counted stack (FR-INV-40). Two taps: it cannot go back
+ * A generic with no units, or only unused ones, becomes a counted stack (FR-INV-40). Two taps: it cannot go back
  * (NFR-USE-07).
  */
-function MakePool({ store, it }: { store: Store; it: Item }) {
-  const [quantity, setQuantity] = useState("1");
+function MakePool({ store, it, initial }: { store: Store; it: Item; initial: number }) {
+  const [quantity, setQuantity] = useState(String(initial));
   const [error, setError] = useState<string | null>(null);
   const n = Number(quantity.trim());
   const valid = Number.isInteger(n) && n >= 1;
@@ -2093,6 +2095,7 @@ function GenericPage({
   const state = store.state;
   const [error, setError] = useState<string | null>(null);
   const units = unitsOf(state, it.id);
+  const blockers = it.retired ? [] : poolBlockers(state, it.id, todayIso(store.now()));
   const live = units.filter((u) => !u.retired);
   // One unit to fall back to (FR-INV-33), not out from under someone (the
   // same guard mergeItem uses for its duplicate), or none at all (FR-INV-39).
@@ -2136,7 +2139,12 @@ function GenericPage({
               Make this a single item
             </button>
           )}
-          {units.length === 0 && !it.retired && <MakePool store={store} it={it} />}
+          {!it.retired &&
+            (blockers.length === 0 ? (
+              <MakePool key={units.length} store={store} it={it} initial={Math.max(units.length, 1)} />
+            ) : (
+              <p className="muted small">Cannot make a counted stack: {describeBlockers(blockers)}.</p>
+            ))}
         </>
       }
     >

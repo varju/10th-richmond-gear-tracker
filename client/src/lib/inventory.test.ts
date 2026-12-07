@@ -4,6 +4,9 @@ import * as act from "./actions";
 import { openDb } from "./db";
 import * as inv from "./inventory";
 import { checkIn, checkOut } from "./movement";
+import { addNote } from "./notes";
+import { createReservation } from "./reservations";
+import { raiseTicket } from "./repairs";
 import * as mv from "./movement";
 import { Store } from "./store";
 
@@ -34,6 +37,8 @@ async function withUnits() {
   const u3 = await act.createUnit(store, { parent_id: tents, number: "7", nickname: "patched fly" });
   return { ...f, tents, u1, u2, u3 };
 }
+
+const TODAY = "1970-01-01";
 
 const names = (filter: inv.Filter) => inv.search(store.state, filter).map((i) => inv.displayName(store.state, i));
 
@@ -429,10 +434,67 @@ test("a generic with no units becomes a counted pool (FR-INV-40)", async () => {
   const pool = inv.item(store.state, poolId)!;
   expect(pool).toMatchObject({ name: "4-person tent, Brand X", generic: true, pool: true, pool_in: 6, pool_out: {} });
   expect(inv.item(store.state, tents)?.merged_into).toBe(poolId);
+});
 
-  const withAUnit = await act.createGeneric(store, { name: "Kettle" });
-  await act.addUnit(store, withAUnit);
-  await expect(act.makePool(store, withAUnit, 1)).rejects.toThrow("remove its units first");
+test("a generic whose units are all unused becomes a counted pool, its units folded in (FR-INV-40)", async () => {
+  const kettle = await act.createGeneric(store, { name: "Kettle" });
+  const units = await act.addUnits(store, kettle, 3);
+  expect(inv.poolBlockers(store.state, kettle, TODAY)).toEqual([]);
+
+  const poolId = await act.makePool(store, kettle, 3);
+
+  expect(inv.item(store.state, poolId)).toMatchObject({ pool: true, pool_in: 3 });
+  for (const id of [...units, kettle]) expect(inv.item(store.state, id)?.merged_into).toBe(poolId);
+  expect(inv.unitsOf(store.state, kettle)).toEqual([]);
+});
+
+test("a used unit stops a counted pool and says why (FR-INV-40, FR-INV-86)", async () => {
+  const generic = await act.createGeneric(store, { name: "Fly" });
+  const [u1, u2, u3, u4, u5, u6, u7] = (await act.addUnits(store, generic, 7)) as [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  await act.bindCode(store, "ABCDEFGH23", u1);
+  await checkOut(store, u2);
+  await checkOut(store, u3);
+  await checkIn(store, u3);
+  await act.updateUnit(store, u4, { nickname: "patched" });
+  await raiseTicket(store, u5, "torn fly");
+  await addNote(store, { entity_type: "item", entity_id: u6 }, "smells");
+  await act.markMissing(store, u7);
+
+  const blockers = inv.poolBlockers(store.state, generic, TODAY);
+  expect(blockers).toEqual([
+    "#1 has a code",
+    "#2 is out",
+    "#3 has history",
+    "#4 has history",
+    "#5 has a repair ticket",
+    "#6 has notes",
+    "#7 is missing",
+  ]);
+  expect(inv.describeBlockers(blockers)).toBe("#1 has a code, #2 is out, #3 has history, and 4 more");
+  await expect(act.makePool(store, generic, 7)).rejects.toThrow("every unit must be unused: #1 has a code");
+});
+
+test("a unit on an event or retired stops a counted pool (FR-INV-40)", async () => {
+  const generic = await act.createGeneric(store, { name: "Fly" });
+  const [u1, u2] = (await act.addUnits(store, generic, 2)) as [string, string];
+  await createReservation(store, {
+    event: "Fall Camp",
+    starts: "2026-10-02",
+    ends: "2026-10-04",
+    items: [u1],
+    generics: [],
+  });
+  await act.retireItem(store, u2);
+
+  expect(inv.poolBlockers(store.state, generic, TODAY)).toEqual(["#1 is on an event", "#2 is retired"]);
 });
 
 test("grouping two singles makes a generic from the picked item's name (FR-INV-30)", async () => {
@@ -1032,4 +1094,45 @@ test("categoriesOf lists categories by name, whatever order the item stores them
 
   expect(inv.item(store.state, id)?.category_ids).toEqual([b, a]);
   expect(inv.categoriesOf(store.state, inv.item(store.state, id)!)).toEqual([a, b]);
+});
+
+test("a booking by count on the generic stops a counted pool until it has ended (FR-INV-40)", async () => {
+  const generic = await act.createGeneric(store, { name: "Fly" });
+  await act.addUnits(store, generic, 2);
+  await createReservation(store, {
+    event: "Fall Camp",
+    starts: "2026-10-02",
+    ends: "2026-10-04",
+    items: [],
+    generics: [{ item_id: generic, quantity: 2 }],
+  });
+
+  expect(inv.poolBlockers(store.state, generic, TODAY)).toEqual(["booked by count on an event"]);
+  expect(inv.poolBlockers(store.state, generic, "2026-10-05")).toEqual([]);
+});
+
+test("a past booking of a unit does not stop a counted pool (FR-INV-40)", async () => {
+  const generic = await act.createGeneric(store, { name: "Fly" });
+  const [u1] = await act.addUnits(store, generic, 1);
+  await createReservation(store, {
+    event: "Fall Camp",
+    starts: "2026-10-02",
+    ends: "2026-10-04",
+    items: [u1!],
+    generics: [],
+  });
+
+  expect(inv.poolBlockers(store.state, generic, "2026-10-04")).toEqual(["#1 is on an event"]);
+  expect(inv.poolBlockers(store.state, generic, "2026-10-05")).toEqual([]);
+});
+
+test("a unit that absorbed a used duplicate is not unused (FR-INV-40)", async () => {
+  const generic = await act.createGeneric(store, { name: "Fly" });
+  const [u1, u2] = (await act.addUnits(store, generic, 2)) as [string, string];
+  const dup = await act.createItem(store, { name: "Fly dup" });
+  await raiseTicket(store, dup, "torn");
+  await addNote(store, { entity_type: "item", entity_id: u2 }, "x");
+  await act.mergeItem(store, dup, u1);
+
+  expect(inv.poolBlockers(store.state, generic, TODAY)).toEqual(["#1 has a repair ticket", "#2 has notes"]);
 });

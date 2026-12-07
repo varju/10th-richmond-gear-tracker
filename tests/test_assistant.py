@@ -2285,8 +2285,62 @@ def test_a_single_item_becomes_a_counted_pool(db_path, tools):
     pool = entity(db_path, "item", made["item_id"])
     assert pool["pool"] is True and pool["quantity"] == 4 and pool["name"] == "Camp stove"
     assert entity(db_path, "item", tools["stove"])["merged_into"] == made["item_id"]
-    with pytest.raises(BadRequest, match="remove its units"):
+
+
+def test_a_generic_with_unused_units_becomes_a_counted_pool(db_path, tools):
+    made = assistant.make_pool(tools["tents"], 3)
+    pool = entity(db_path, "item", made["item_id"])
+    assert pool["pool"] is True and pool["quantity"] == 3 and pool["name"] == "4-person tent"
+    for key in ("t1", "t2", "t3", "tents"):
+        assert entity(db_path, "item", tools[key])["merged_into"] == made["item_id"]
+
+
+def test_a_used_unit_stops_a_counted_pool(db_path, tools):
+    with open_db(db_path) as conn:
+        events.append_server(conn, ALICE, "code", "ABCDEFGH23", "created", {}, now=long_ago())
+        events.append_server(conn, ALICE, "code", "ABCDEFGH23", "code_bound", {"item_id": tools["t1"]})
+        events.append_server(conn, ALICE, "item", tools["t2"], "note_added", {"text": "smells"})
+        events.append_server(
+            conn,
+            ALICE,
+            "item",
+            tools["t3"],
+            "photo_added",
+            {"photo_id": "01000000000000000000000AAA", "content_type": "image/jpeg", "size": 10},
+        )
+    with pytest.raises(BadRequest, match="#1 has a code, #2 has notes, #3 has photos"):
         assistant.make_pool(tools["tents"], 3)
+
+
+def test_a_booking_by_count_stops_a_counted_pool(db_path, tools):
+    assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=2)])
+    with pytest.raises(BadRequest, match="booked by count on an event"):
+        assistant.make_pool(tools["tents"], 3)
+
+
+def test_a_unit_that_absorbed_a_used_duplicate_stops_a_counted_pool(db_path, tools):
+    dup = assistant.create_item("Tent dup")["item_id"]
+    assistant.raise_ticket(dup, "bent pole")
+    with open_db(db_path) as conn:
+        events.append_server(
+            conn, ALICE, "item", dup, "field_changed", {"field": "merged_into", "value": tools["t1"], "old": None}
+        )
+    with pytest.raises(BadRequest, match="#1 has a repair ticket"):
+        assistant.make_pool(tools["tents"], 3)
+
+
+def test_a_past_booking_does_not_stop_a_counted_pool(db_path, tools):
+    with open_db(db_path) as conn:
+        events.append_server(
+            conn,
+            ALICE,
+            "reservation",
+            "old-camp",
+            "created",
+            {"event": "Old", "starts": "2001-01-01", "ends": "2001-01-02", "items": [tools["t1"]], "generics": []},
+            now=long_ago(),
+        )
+    assert assistant.make_pool(tools["tents"], 3)["quantity"] == 3
 
 
 def test_a_deleted_record_is_not_reshaped_back_to_life(db_path, tools, admin):

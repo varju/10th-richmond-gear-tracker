@@ -1610,9 +1610,11 @@ def make_single(generic_id: str) -> dict[str, Any]:
 
 
 def make_pool(item_id: str, quantity: Annotated[StrictInt, Field(ge=1)]) -> dict[str, Any]:
-    """A single item, or a generic with no units, becomes a counted stack of `quantity` (FR-INV-34,
-    FR-INV-40). A new pool takes its name, description, home, categories and purchase details, and the
-    item folds into it; a single item's code then opens the pool. A single item must be in."""
+    """A single item, or a generic whose units are all unused, becomes a counted stack of `quantity`
+    (FR-INV-34, FR-INV-40). A new pool takes its name, description, home, categories and purchase details;
+    the units, then the item, fold into it, and a single item's code then opens the pool. A single item
+    must be in. A unit is unused when it is in, not missing or retired, has no code, ticket, note or photo,
+    is on no current event, and was never moved, weighed or edited; a refusal names the units in the way."""
     with _open() as (conn, who):
         state = _state(conn)
         it = _live_raw_item(state, item_id)
@@ -1625,13 +1627,17 @@ def make_pool(item_id: str, quantity: Annotated[StrictInt, Field(ge=1)]) -> dict
         if it.get("generic"):
             if views.is_pool(it):
                 raise BadRequest("already several")
-            if views.units_of(state, it["id"]):
-                raise BadRequest("remove its units first")
+            blockers = views.pool_blockers(state, it["id"], views.today(now_ms()))
+            if blockers:
+                raise BadRequest(f"every unit must be unused: {views.describe_blockers(blockers)}")
         elif it.get("status") != "in":
             raise BadRequest("return it first")
         pool_id = new_ulid()
         payload = _carried(state, it)
         drafts = [_draft("item", pool_id, "created", {**payload, "generic": True, "pool": True, "quantity": quantity})]
+        if it.get("generic"):
+            for unit in views.units_of(state, it["id"]):
+                drafts += _field_drafts(unit, {"merged_into": pool_id})
         drafts += _field_drafts(it, {"merged_into": pool_id})
         _push(conn, who, drafts)
         return {"item_id": pool_id, "from_id": it["id"], "quantity": quantity}

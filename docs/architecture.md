@@ -536,10 +536,16 @@ What follows the pointer: a sticker on the duplicate opens the survivor; the sur
 include the duplicate's; a reservation that named the duplicate packs the survivor; the list hides the duplicate; and
 the server refuses to check the duplicate out. What does not: notes stay on the duplicate's page, which is still
 reachable and says where it went. Only an Admin merges two records, and only an item that is in. A fold that changes one
-record's kind writes the same pointer and is open to anyone: a single item into a new pool (FR-INV-34), or a generic
-with nothing left under it into a single item or a pool (FR-INV-33, FR-INV-39, FR-INV-40). Unmerging is another
-`field_changed`, setting `merged_into` back to null, offered on both pages: the survivor lists what was merged into it,
-one line each, with the way back beside it.
+record's kind writes the same pointer and is open to anyone: a single item into a new pool (FR-INV-34), a generic with
+nothing left under it into a single item (FR-INV-33, FR-INV-39), or a generic and its unused units into a pool
+(FR-INV-40). Unmerging is another `field_changed`, setting `merged_into` back to null, offered on both pages: the
+survivor lists what was merged into it, one line each, with the way back beside it.
+
+A generic becomes a pool by folding each unit into it, then the generic, so an older build reads it as merges it already
+knows. The device decides which units are unused, from its own state. The server refuses to fold an item that is out
+into a pool, and a generic that still has units, so a unit checked out on another phone meanwhile stays out under its
+generic; the pool keeps the full count until someone recounts it. A check-out that lands after the fold is refused like
+any check-out of a merged item.
 
 **Merging is not grouping.** A merge says two records are one thing, and one of them has to go. Grouping says two things
 are the same kind, and both stay (FR-INV-30). So grouping writes no `merged_into`: it makes a generic and sets

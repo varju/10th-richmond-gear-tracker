@@ -2,6 +2,7 @@
  * What a person does, as events on the store. Each function records one or
  * more events and returns the entity id. Nothing here talks to the server.
  */
+import { todayIso } from "./reservations";
 import type { Store } from "./store";
 import { newUlid } from "./ulid";
 import { isWeight } from "./weighing";
@@ -18,6 +19,8 @@ import {
   nextNumber,
   numberOf,
   numberTaken,
+  describeBlockers,
+  poolBlockers,
   poolCounts,
   takesUnits,
   unitsOf,
@@ -289,7 +292,8 @@ export async function makeGeneric(store: Store, id: string, number = "1"): Promi
  * name and description (an empty generic) stay reachable through the fold,
  * and a single item's code now opens the pool (FR-TAG-15); nothing in its
  * history is rewritten. A single item must be in, the same guard mergeItem
- * and makeSingle use; a generic must have no units left.
+ * and makeSingle use. A generic whose units are all unused and which no event
+ * books by count (FR-INV-40) folds its units into the pool first, then itself.
  */
 export async function makePool(store: Store, id: string, quantity: number): Promise<string> {
   const it = item(store.state, id);
@@ -299,11 +303,13 @@ export async function makePool(store: Store, id: string, quantity: number): Prom
   if (it.retired) throw new Error("it is retired; bring it back first");
   if (it.generic) {
     if (it.pool) throw new Error("already several");
-    if (unitsOf(store.state, id).length) throw new Error("remove its units first");
+    const blockers = poolBlockers(store.state, id, todayIso(store.now()));
+    if (blockers.length) throw new Error(`every unit must be unused: ${describeBlockers(blockers)}`);
   } else if (it.status !== "in") {
     throw new Error("return it first");
   }
   if (!Number.isInteger(quantity) || quantity < 1) throw new Error("pick a quantity of at least 1");
+  const units = it.generic ? unitsOf(store.state, id) : [];
   const poolId = await createPool(
     store,
     {
@@ -317,6 +323,7 @@ export async function makePool(store: Store, id: string, quantity: number): Prom
     },
     quantity,
   );
+  for (const u of units) await changed(store, "item", u.id, { merged_into: poolId });
   await changed(store, "item", id, { merged_into: poolId });
   return poolId;
 }

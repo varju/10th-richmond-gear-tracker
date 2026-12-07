@@ -140,6 +140,51 @@ def units_of(state: State, generic_id: str) -> list[Fields]:
     )
 
 
+def pool_blockers(state: State, generic_id: str, today: str) -> list[str]:
+    """Why each unit in the way, or a booking by count on the generic, stops it becoming a counted stack
+    (FR-INV-40), e.g. "#2 has a code". Empty when every unit is unused. Mirrors poolBlockers in inventory.ts."""
+    found = []
+    for unit in units_of(state, generic_id):
+        why = _unused_blocker(state, unit, today)
+        if why:
+            found.append(f"#{unit.get('number') or '?'} {why}")
+    live = [r for r in reservations(state) if (r.get("ends") or "") >= today]
+    if any(g.get("item_id") == generic_id for r in live for g in r.get("generics") or []):
+        found.append("booked by count on an event")
+    return found
+
+
+def _unused_blocker(state: State, unit: Fields, today: str) -> str | None:
+    if unit.get("retired"):
+        return "is retired"
+    if unit.get("missing"):
+        return "is missing"
+    if unit.get("status") == "out":
+        return "is out"
+    if codes_for(state, unit["id"]):
+        return "has a code"
+    own = aliases(state, unit["id"])
+    records = [rec for i in own if (rec := item(state, i))]
+    if any(t.get("item_id") in own for t in repairs(state)):
+        return "has a repair ticket"
+    if any(rec.get("notes") for rec in records):
+        return "has notes"
+    if any(rec.get("photos") for rec in records):
+        return "has photos"
+    if any(i in own for r in reservations(state) if (r.get("ends") or "") >= today for i in r.get("items") or []):
+        return "is on an event"
+    if unit.get("modified_at") != unit.get("added_at") or any(
+        rec.get("movement") is not None or "reading" in rec for rec in records
+    ):
+        return "has history"
+    return None
+
+
+def describe_blockers(blockers: list[str]) -> str:
+    shown = ", ".join(blockers[:3])
+    return f"{shown}, and {len(blockers) - 3} more" if len(blockers) > 3 else shown
+
+
 def display_name(state: State, it: Fields) -> str:
     """ "4-person tent #3 (patched fly)" for a unit, the item's own name otherwise (FR-INV-22)."""
     if not it.get("parent_id"):

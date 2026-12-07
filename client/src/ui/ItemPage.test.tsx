@@ -750,15 +750,33 @@ test("a generic with no units becomes a counted pool, folding the generic into i
   expect(item(store.state, tents)?.merged_into).toBe(poolId);
 });
 
-test("a generic with units offers neither conversion (FR-INV-33, FR-INV-39, FR-INV-40)", async () => {
+test("a generic whose units are unused becomes a counted stack of that many (FR-INV-40)", async () => {
   const tents = await act.createGeneric(store, { name: "4-person tent" });
+  const units = await act.addUnits(store, tents, 3);
+  navigate(`/items/${tents}`);
+  renderInShell(<ItemPage store={store} id={tents} />);
+
+  expect(screen.getByLabelText("How many")).toHaveValue(3);
+  await user.click(screen.getByRole("button", { name: "Make this a counted stack…" }));
+  await user.click(screen.getByRole("button", { name: "Really make it a counted stack?" }));
+
+  await waitFor(() => expect(location.pathname).not.toBe(`/items/${tents}`));
+  const poolId = location.pathname.split("/").at(-1)!;
+  expect(item(store.state, poolId)).toMatchObject({ pool: true, pool_in: 3 });
+  for (const u of units) expect(item(store.state, u)?.merged_into).toBe(poolId);
+});
+
+test("a generic with a used unit offers neither conversion and says why (FR-INV-33, FR-INV-39, FR-INV-40, FR-INV-86)", async () => {
+  const tents = await act.createGeneric(store, { name: "4-person tent" });
+  const first = await act.addUnit(store, tents);
   await act.addUnit(store, tents);
-  await act.addUnit(store, tents);
+  await act.bindCode(store, "AAAAAAAAAA", first);
   navigate(`/items/${tents}`);
   renderInShell(<ItemPage store={store} id={tents} />);
 
   expect(screen.queryByRole("button", { name: "Make this a single item" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Make this a counted stack…" })).not.toBeInTheDocument();
+  expect(screen.getByText("Cannot make a counted stack: #1 has a code.")).toBeInTheDocument();
 });
 
 test("a group of two needs two different numbers (FR-INV-23, FR-INV-30)", async () => {

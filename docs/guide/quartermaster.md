@@ -144,8 +144,10 @@ A name with labelled units can go back to being one item when it has one unit le
 Either way the item takes the name and categories. It keeps its own description and "Bought on" date, or takes the
 name's if it has none. The old page still opens and shows where it went.
 
-With no units left, **Make this a counted stack…** is also there. Pick a quantity and tap it twice, and a new stack
-takes the same details. A stack cannot go back, so the second tap asks.
+**Make this a counted stack…** is there when every unit is unused: in, with no code, history, ticket, note or photo, and
+on no event that has not ended. Pick a quantity (it starts at the number of units) and tap it twice. A new stack takes
+the same details, and the units leave the lists. A stack cannot go back, so the second tap asks. When a unit is in the
+way, the page says which one and why.
 
 ### Retire an item
 

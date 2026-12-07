@@ -902,6 +902,86 @@ def test_anyone_folds_one_thing_into_a_new_shape(db):
     assert reasons(db, USER, fold("tarps", "tent-2", 11)) == []
 
 
+def test_a_unit_that_is_out_or_a_generic_with_units_does_not_join_a_stack(db):
+    """A device folds a generic's units, then the generic, into a stack (FR-INV-40); a phone that
+    checked a unit out meanwhile keeps it out, and its generic with it."""
+    push(
+        db,
+        USER,
+        batch(
+            USER,
+            own(
+                USER,
+                entity_id="bowls",
+                type="created",
+                payload={"name": "Bowls", "generic": True, "pool": True, "quantity": 12},
+                device_seq=1,
+            ),
+            own(USER, entity_id="tarps", type="created", payload={"name": "Tarp", "generic": True}, device_seq=2),
+            own(
+                USER,
+                entity_id="tarp-1",
+                type="created",
+                payload={"name": "Tarp", "parent_id": "tarps", "number": "1"},
+                device_seq=3,
+            ),
+            own(
+                USER,
+                entity_id="tarp-2",
+                type="created",
+                payload={"name": "Tarp", "parent_id": "tarps", "number": "2"},
+                device_seq=4,
+            ),
+            own(USER, device_seq=5, entity_id="tarp-2", type="checked_out", payload={"holder_id": "bob"}),
+        ),
+        now=T0,
+    )
+
+    def fold(source: str, seq: int) -> dict:
+        return own(
+            USER, entity_id=source, payload={"field": "merged_into", "value": "bowls", "old": None}, device_seq=seq
+        )
+
+    assert reasons(db, USER, fold("tarp-1", 6)) == []
+    assert reasons(db, USER, fold("tarp-2", 7)) == ["return it first"]
+    assert reasons(db, USER, fold("tarps", 8)) == ["its units are not all in the stack"]
+    assert reasons(db, ADMIN, {**fold("tarps", 8), "id": new_ulid()}) == ["its units are not all in the stack"]
+
+    back = own(USER, device_seq=9, entity_id="tarp-2", type="checked_in", payload={})
+    assert reasons(db, USER, back) == []
+    assert reasons(db, USER, fold("tarp-2", 10)) == []
+    assert reasons(db, USER, fold("tarps", 11)) == []
+
+
+def test_a_missing_unit_does_not_join_a_stack(db):
+    push(
+        db,
+        USER,
+        batch(
+            USER,
+            own(
+                USER,
+                entity_id="bowls",
+                type="created",
+                payload={"name": "Bowls", "generic": True, "pool": True, "quantity": 12},
+                device_seq=1,
+            ),
+            own(USER, entity_id="tarps", type="created", payload={"name": "Tarp", "generic": True}, device_seq=2),
+            own(
+                USER,
+                entity_id="tarp-1",
+                type="created",
+                payload={"name": "Tarp", "parent_id": "tarps", "number": "1"},
+                device_seq=3,
+            ),
+            own(USER, entity_id="tarp-1", payload={"field": "missing", "value": True, "old": None}, device_seq=4),
+        ),
+        now=T0,
+    )
+    fold = own(USER, entity_id="tarp-1", payload={"field": "merged_into", "value": "bowls", "old": None}, device_seq=5)
+    assert reasons(db, USER, fold) == ["it is missing or retired"]
+
+
 def test_devices_bind_codes_but_do_not_make_them(db):
     made = own(ADMIN, entity_type="code", entity_id="ABCDEFGH23", type="created", payload={})
     assert reasons(db, ADMIN, made) == ["codes come from printed sheets"]

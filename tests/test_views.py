@@ -558,3 +558,8 @@ def test_categories_of_sorts_names_without_regard_to_case():
         "category": {"a": {"name": "alpha"}, "b": {"name": "Bravo"}},
     }
     assert categories_of(state, state["item"]["stove"]) == ["a", "b"]
+
+
+def test_pool_blockers_cap_at_three():
+    assert views.describe_blockers(["a", "b", "c", "d", "e"]) == "a, b, c, and 2 more"
+    assert views.describe_blockers(["a"]) == "a"

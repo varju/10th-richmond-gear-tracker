@@ -71,15 +71,6 @@ print job reports an error. A synchronous refusal also has no explicit path to s
 Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
 [error UI](../client/src/ui/Users.tsx).
 
-### Turn unused units into a counted stack
-
-Feature. A name saved with labelled units can become a counted stack only once every unit is gone, which takes an Admin
-deleting them one by one. Nothing on the page says why **Make this a counted stack…** is missing.
-
-**Considered:** offer it when every unit is untouched (checked in, with no code, history, tickets, notes or photos). The
-count defaults to the number of units, the units drop off the lists, and anyone may do it. Otherwise the page says what
-blocks it. Needs FR-INV-40 reworded, the `make_pool` tool and the guide.
-
 ### Send iPads to the app
 
 Feature. Once the App Store has an iPad build, offer it to iPads as to iPhones (NFR-DEP-12). Not before: an iPad sent to

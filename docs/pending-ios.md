@@ -6,6 +6,8 @@ App changes since `ios-1.0.5-525` that reach iPhones only through the next relea
 
 What the app does differently.
 
+- **Make this a counted stack…** also works on a name whose units are all unused, and folds them in; otherwise the page
+  says which units are in the way.
 - **Open in audit log**, **Add QR code** and other buttons to another screen ask before dropping unsaved changes.
 - The menu opens over unsaved changes and keeps them; a link that leaves the screen, or **Sign out**, asks first.
 - Every menu link closes the menu, and the one for the screen on show goes back to its top.
