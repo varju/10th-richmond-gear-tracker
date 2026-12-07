@@ -78,15 +78,6 @@ still running at the window's start is dropped.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
 
-### One malformed calendar event stops its feed refreshing
-
-Bug. `parse_ics` reads every VEVENT unguarded, so one that raises (a date DTSTART with a timed DTEND gives a
-`TypeError`) fails the whole feed, and its other events go stale.
-
-**Considered:** catch the error per event, log it and skip that event.
-
-Code: [`parse_ics`](../src/gear_tracker/calendars.py).
-
 ### A moved calendar instance can drop another on the same start
 
 Bug. Two rows of one series on the same start, such as an override moved onto a date that already has an occurrence,

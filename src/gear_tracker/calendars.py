@@ -398,6 +398,39 @@ def _moves_or_cancels(component: Any) -> bool:
     return "recurrence-id" in component and (component.get("dtstart") is not None or _is_cancelled_override(component))
 
 
+def _event_rows(
+    component: Any, replaced: dict[str, set[Any]], window_start: date, window_end: date
+) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    if component.get("dtstart") is None or _is_cancelled_override(component):
+        return out
+    summary = str(component.get("summary", ""))
+    dtstart = component["dtstart"].dt
+    all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
+    uid = _uid_of(component, summary, dtstart)
+    is_master = "recurrence-id" not in component and component.get("uid")
+    skip = frozenset(replaced.get(str(component["uid"]), ())) if is_master else frozenset()
+    for start, end in _occurrences(component, window_start, window_end, skip):
+        if all_day:
+            starts, ends = start, end
+            if ends > starts:
+                ends = ends - timedelta(days=1)  # DTEND on an all-day event is exclusive
+        else:
+            starts, ends = _local_date(start), _local_date(end)
+        if starts > window_end or ends < window_start:
+            continue
+        out.append(
+            {
+                "uid": uid,
+                "summary": summary,
+                "starts": starts.isoformat(),
+                "ends": ends.isoformat(),
+                "all_day": all_day,
+            }
+        )
+    return out
+
+
 def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
     """Every event, and every occurrence of a recurring one, touching the keep window.
 
@@ -409,7 +442,22 @@ def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
     window_start = today - timedelta(days=LOOKBACK_DAYS)
     window_end = today + timedelta(days=LOOKAHEAD_DAYS)
 
+    skipped = 0
+    read = 0
+
+    def rows_of(component: Any, replaced: dict[str, set[Any]]) -> list[dict[str, Any]] | None:
+        nonlocal skipped, read
+        try:
+            rows = _event_rows(component, replaced, window_start, window_end)
+        except AttributeError, TypeError, ValueError:
+            logger.warning("skipping calendar event %s that could not be read", component.get("uid"), exc_info=True)
+            skipped += 1
+            return None
+        read += 1
+        return rows
+
     replaced: dict[str, set[Any]] = {}
+    override_rows: dict[int, list[dict[str, Any]] | None] = {}
     for component in calendar.walk("VEVENT"):
         if not component.get("uid") or not _moves_or_cancels(component):
             continue
@@ -420,38 +468,16 @@ def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
         if not isinstance(value, date):
             logger.warning("could not parse a RECURRENCE-ID; skipping it")
             continue
-        replaced.setdefault(str(component["uid"]), set()).add(value)
+        rows = override_rows[id(component)] = rows_of(component, {})
+        if rows is not None:
+            replaced.setdefault(str(component["uid"]), set()).add(value)
 
     out: list[dict[str, Any]] = []
     for component in calendar.walk("VEVENT"):
-        if component.get("dtstart") is None:
-            continue
-        if _is_cancelled_override(component):
-            continue
-        summary = str(component.get("summary", ""))
-        dtstart = cast(Any, component["dtstart"]).dt
-        all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
-        uid = _uid_of(component, summary, dtstart)
-        is_master = "recurrence-id" not in component and component.get("uid")
-        skip = frozenset(replaced.get(str(component["uid"]), ())) if is_master else frozenset()
-        for start, end in _occurrences(component, window_start, window_end, skip):
-            if all_day:
-                starts, ends = start, end
-                if ends > starts:
-                    ends = ends - timedelta(days=1)  # DTEND on an all-day event is exclusive
-            else:
-                starts, ends = _local_date(start), _local_date(end)
-            if starts > window_end or ends < window_start:
-                continue
-            out.append(
-                {
-                    "uid": uid,
-                    "summary": summary,
-                    "starts": starts.isoformat(),
-                    "ends": ends.isoformat(),
-                    "all_day": all_day,
-                }
-            )
+        rows = override_rows[id(component)] if id(component) in override_rows else rows_of(component, replaced)
+        out.extend(rows or [])
+    if skipped and not read:
+        raise ValueError("no event in the feed could be read")
     return out
 
 

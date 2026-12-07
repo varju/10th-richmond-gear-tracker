@@ -85,6 +85,22 @@ def test_a_time_zone_weekly_rule_with_count_keeps_every_occurrence():
     assert [e["starts"] for e in found] == ["2026-03-25", "2026-04-01", "2026-04-08"]
 
 
+@pytest.mark.parametrize(
+    "bad",
+    [
+        ("DTSTART;VALUE=DATE:20260325", "DTEND:20260325T203000Z"),
+        ("DTSTART:not-a-date", "DTEND:20260325T203000Z"),
+    ],
+)
+def test_a_malformed_event_is_skipped_and_the_rest_of_the_feed_is_kept(bad):
+    text = _ics(
+        _event("bad", *bad),
+        _event("good", "DTSTART;VALUE=DATE:20260326", "DTEND;VALUE=DATE:20260327"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["uid"] for e in found] == ["good"]
+
+
 def test_a_floating_weekly_rule_with_a_utc_until_keeps_every_occurrence():
     text = _ics(
         _event(
@@ -721,3 +737,31 @@ def test_an_override_with_two_recurrence_ids_is_skipped_and_the_feed_still_reads
     )
     found = calendars.parse_ics(text, NOW)
     assert "2026-03-30" in [e["starts"] for e in found]
+
+
+def test_a_feed_where_no_event_can_be_read_is_an_error():
+    text = _ics(_event("bad", "DTSTART:not-a-date", "DTEND:20260325T203000Z"))
+    with pytest.raises(ValueError, match="no event"):
+        calendars.parse_ics(text, NOW)
+
+
+def test_a_broken_override_leaves_the_instance_it_would_have_replaced():
+    text = _ics(
+        _event("series", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event(
+            "series",
+            "RECURRENCE-ID:20260406T190000",
+            "DTSTART;VALUE=DATE:20260407",
+            "DTEND:20260407T203000Z",
+        ),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-06", "2026-04-13"]
+
+
+def test_an_event_with_two_start_lines_is_skipped_and_the_rest_of_the_feed_is_kept():
+    text = _ics(
+        _event("good", "DTSTART:20260325T190000"),
+        _event("twice", "DTSTART:20260325T100000Z", "DTSTART:20260326T100000Z"),
+    )
+    assert [e["uid"] for e in calendars.parse_ics(text, NOW)] == ["good"]
