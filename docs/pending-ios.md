@@ -56,6 +56,7 @@ What the app does differently.
 - An event that alone asks for more of something than we have, such as after a unit is retired, says so on its page
   until it ends, and **Events** marks it.
 - **Settings** > **Backups** opens the folder the last off-site copy went to, when the host gives a link.
+- An event's stack line no longer shows 0 for a moment when stock comes back in.
 
 ## Chores
 
@@ -68,5 +69,4 @@ What the app does differently.
 - The Quartermaster guide says a stack needs every count back and none missing before it is deleted.
 - Sync drops a reply another tab overtook, and trims from the stored records, for the web's second tab.
 - The Quartermaster guide says how to use **Settings** > **Backups**.
-- An event's stack line no longer shows 0 for a moment when stock comes back in.
 - The Quartermaster guide says **Backups** opens the backup folder when the host gives a link.

@@ -306,7 +306,8 @@ Set it up once: install rclone on the host and run `rclone config` to add a remo
 set -eu
 : "${GEAR_DATA:?}"
 REMOTE=offsite:gear-tracker
-# The folder's web link, so the Backups screen opens it. Blank for none. A bad link fails the report, so no copy is recorded.
+# The folder's web link, so the Backups screen opens it. Blank for none. A bad link fails the report, so no copy is recorded. Set it only once the
+# server runs a release whose `backup-sent` takes `--link`.
 LINK=
 
 # Tonight's gear-backup must have worked, or there is nothing new to report.
