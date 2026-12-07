@@ -1920,7 +1920,7 @@ def _join_event(
     after: list[dict[str, Any]] | None = None,
 ) -> str:
     """Drafts that put a check-out under `name` on a reservation: made for today when none takes it, else
-    the matching one, its end date moved out to today unless that clashes (FR-RES-05), and given the
+    the matching one, its end date moved out to today unless an added day clashes (FR-RES-05), and given the
     gear (FR-RES-38, FR-RES-39). Returns its id. The gear's line goes to `after` when given, so it
     follows the move in the log as it does in the app."""
     today = views.today(now_ms())
@@ -1932,8 +1932,8 @@ def _join_event(
         drafts.append(_draft("reservation", reservation_id, "created", draft))
         r = {**draft, "id": reservation_id}
     elif r["ends"] < today:
-        before = {c["id"] for c in clashes.conflicts(state, r, r["id"])}
-        if all(c["id"] in before for c in clashes.conflicts(state, {**r, "ends": today}, r["id"])):
+        added = (datetime.date.fromisoformat(r["ends"]) + datetime.timedelta(days=1)).isoformat()
+        if not clashes.conflicts(state, {**r, "starts": added, "ends": today}, r["id"]):
             drafts.append(
                 _draft("reservation", r["id"], "field_changed", {"field": "ends", "value": today, "old": r["ends"]})
             )

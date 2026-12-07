@@ -60,14 +60,15 @@ assistant endpoint accepts as its own, so the server numbers that device's event
 
 Code: [`_check_device`](../src/gear_tracker/accounts.py), [assistant sessions](../src/gear_tracker/assistant.py).
 
-### A late check-out can deepen an existing clash
+### A late check-out's own gear can clash on the added days
 
-Bug. Moving an event's end date out at check-out is refused only when a new booking would clash. A booking that already
-clashes can end up shorter on the added days, and the date still moves.
+Bug. The end date moves out before the gear being checked out joins the event, so the clash check never counts that
+gear. The incoming item or stack can itself clash on the added days, and the date still moves.
 
-**Considered:** compare each clash's detail as well as its id.
+**Considered:** add the incoming item, or the stack's raised count, to the draft passed to `conflicts`.
 
-Code: [`extendToToday`](../client/src/lib/reservations.ts), [assistant check-out](../src/gear_tracker/assistant.py).
+Code: [`extendToToday`](../client/src/lib/reservations.ts), [`join`](../client/src/lib/movement.ts),
+[`_join_event`](../src/gear_tracker/assistant.py).
 
 ### A calendar event drops its first date when the repeat rule skips it
 

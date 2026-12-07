@@ -595,14 +595,13 @@ function idsWithGearOut(state: State): Set<string> {
 
 /**
  * A check-out joined this reservation after it ended: its end date moves out to today (FR-RES-39),
- * unless that would clash with another reservation on the same gear (FR-RES-05).
+ * unless any added day would clash with another reservation (FR-RES-05).
  */
 export async function extendToToday(store: Store, id: string): Promise<void> {
   const r = reservation(store.state, id);
   const today = todayIso(store.now());
   if (!r || r.ends >= today) return;
-  const before = new Set(conflicts(store.state, r, id).map((c) => c.id));
-  if (conflicts(store.state, { ...r, ends: today }, id).some((c) => !before.has(c.id))) return;
+  if (conflicts(store.state, { ...r, starts: shiftIso(r.ends, 1), ends: today }, id).length > 0) return;
   await updateReservation(store, id, { ends: today });
 }
 

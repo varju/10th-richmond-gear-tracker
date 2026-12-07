@@ -1030,6 +1030,43 @@ test("the end date stays put when moving it out would leave a later day short of
   expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03" });
 });
 
+test("the end date stays put when an event it already clashes with would be short on the added days too (FR-RES-39)", async () => {
+  const f = await fixture();
+  clock = Date.UTC(2026, 9, 3, 18);
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-03",
+    ends: "2026-10-08",
+    items: [],
+    generics: [{ item_id: f.tents, quantity: 3 }],
+  });
+  await mv.checkOut(store, f.t1, { event: "Fall Camp" });
+  const id = made("Fall Camp")[0]!.id;
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOut(store, f.stove, { event: "Fall Camp" });
+  expect(inv.item(store.state, f.stove)!.movement).toMatchObject({ reservation_id: id });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-03", items: [f.t1, f.stove] });
+});
+
+test("a clash on the event's own days alone does not stop its end date moving out (FR-RES-39)", async () => {
+  const f = await fixture();
+  clock = Date.UTC(2026, 9, 3, 18);
+  await res.createReservation(store, {
+    event: "Other",
+    starts: "2026-10-03",
+    ends: "2026-10-03",
+    items: [f.tarp],
+    generics: [],
+  });
+  await mv.checkOut(store, f.tarp, { event: "Fall Camp" });
+  const id = made("Fall Camp")[0]!.id;
+
+  clock = Date.UTC(2026, 9, 6, 18);
+  await mv.checkOut(store, f.stove, { event: "Fall Camp" });
+  expect(res.reservation(store.state, id)).toMatchObject({ ends: "2026-10-06", items: [f.tarp, f.stove] });
+});
+
 test("a stack still out keeps an ended event open to a later check-out (FR-RES-39)", async () => {
   clock = Date.UTC(2026, 9, 3, 18);
   const bowls = await act.createPool(store, { name: "Bowls" }, 10);

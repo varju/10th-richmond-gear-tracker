@@ -44,6 +44,8 @@ What the app does differently.
   Back brings its filters back.
 - **Settings** > **Backups**, for Admins, shows the last off-site copy and sets who is mailed when copies stop.
 - The scanner re-aims when the camera comes back from a call or other interruption.
+- A check-out after an event ended no longer moves its end date out onto days where it clashes with another event,
+  including one it already clashed with.
 
 ## Chores
 

@@ -2919,6 +2919,38 @@ def test_the_end_date_stays_put_when_it_would_leave_a_later_day_short_of_a_gener
     assert tools["stove"] in camp["items"]
 
 
+def test_the_end_date_stays_put_when_an_event_it_already_clashes_with_would_be_short_on_the_added_days(
+    db_path, tools, monkeypatch
+):
+    now = events.now_ms()
+    today = views.today(now)
+    three_days_ago = views.today(now - 3 * 86_400_000)
+    assistant.create_reservation(
+        "Other", three_days_ago, today, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)]
+    )
+    monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    monkeypatch.setattr(assistant, "now_ms", lambda: now)
+
+    assistant.check_out(tools["stove"], event="Fall Camp")
+    [camp] = _reservations_named(db_path, "Fall Camp")
+    assert camp["ends"] == three_days_ago
+    assert tools["stove"] in camp["items"]
+
+
+def test_a_clash_on_the_events_own_days_alone_does_not_stop_its_end_date_moving_out(db_path, tools, monkeypatch):
+    now = events.now_ms()
+    three_days_ago = views.today(now - 3 * 86_400_000)
+    assistant.create_reservation("Other", three_days_ago, three_days_ago, items=[tools["stove"]])
+    monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
+    assistant.check_out(tools["stove"], event="Fall Camp")
+    monkeypatch.setattr(assistant, "now_ms", lambda: now)
+
+    assistant.check_out(tools["t1"], event="Fall Camp")
+    [camp] = _reservations_named(db_path, "Fall Camp")
+    assert camp["ends"] == views.today(now)
+
+
 def test_a_unit_counts_against_its_generics_line_and_a_named_item_is_not_added_again(db_path, tools):
     today = views.today(events.now_ms())
     assistant.create_reservation(

@@ -727,7 +727,7 @@ A check-out under an event name that no reservation takes records a `created` re
 and offline (FR-RES-38), and the move links to it. It happens in the check-out itself, so a typed name, a calendar
 suggestion and the last one used all behave the same, and no replay rule is involved. A check-out that joins a
 reservation which ended in the last seven days with its gear still out appends an ordinary `field_changed` on `ends`
-(FR-RES-39), unless the new end date would clash with another reservation. Two phones offline may each create one of the
+(FR-RES-39), unless any added day would clash with another reservation. Two phones offline may each create one of the
 same name; the two stay. Correcting the event of such a check-out (FR-OUT-41) appends an `event_corrected` that names
 the new reservation, found or made the same way (FR-RES-40), and an `item_removed` on the old one when its `item_added`
 follows the check-out in replay order, so only what the check-out added is taken back. The assistant's `check_out` and
