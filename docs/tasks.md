@@ -31,15 +31,6 @@ until the locker.
 
 Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
 
-### A pool test fails late in the evening
-
-Bug. `test_a_pool_return_with_no_holder_ignores_gear_returned_yesterday` failed in CI at 22:57 local (05:57 UTC) on
-fb4ece2: got `[('Bob', 5), ('Carol', 1)]`, wanted `[('Carol', 4), ('Bob', 2)]`. It looks like a day boundary: local
-"today" against a UTC date. The cause is unknown: it may be the test or `check_in`.
-
-Code: [test](../tests/test_assistant.py), [`check_in`](../src/gear_tracker/assistant.py). CI:
-https://github.com/varju/10th-richmond-gear-tracker/actions/runs/47759871923
-
 ### Weighing tests flake under load
 
 Chore. `make check` failed once on `Weighing.test.tsx`, which test unknown; it passed on rerun.

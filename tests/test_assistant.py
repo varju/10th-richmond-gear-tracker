@@ -2485,8 +2485,12 @@ def test_a_pool_return_with_no_holder_counts_an_event_you_returned_gear_from_tod
     assert _shares(assistant.check_in(pool_id, count=6)) == [("Bob", 5), ("Carol", 1)]
 
 
-def test_a_pool_return_with_no_holder_ignores_gear_returned_yesterday(db_path, tools, pool_id, bob, carol):
-    midnight = localtime.start_of_day(datetime.date.fromisoformat(views.today(events.now_ms())))
+def test_a_pool_return_with_no_holder_ignores_gear_returned_yesterday(db_path, tools, pool_id, bob, carol, monkeypatch):
+    year = datetime.datetime.now(datetime.UTC).year + 1
+    evening = int(datetime.datetime(year, 1, 7, 5, 57, tzinfo=datetime.UTC).timestamp() * 1000)
+    monkeypatch.setattr(events, "now_ms", lambda: evening)
+    monkeypatch.setattr(assistant, "now_ms", lambda: evening)
+    midnight = localtime.start_of_day(datetime.datetime.fromtimestamp(evening / 1000, localtime.ZONE).date())
     y = midnight - 3_600_000
     reservation = "01RRRRRRRRRRRRRRRRRRRRRRRR"
     _take_pegs(db_path, CAROL, pool_id, 4, now=long_ago())
