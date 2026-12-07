@@ -69,12 +69,29 @@ clashes can end up shorter on the added days, and the date still moves.
 
 Code: [`extendToToday`](../client/src/lib/reservations.ts), [assistant check-out](../src/gear_tracker/assistant.py).
 
-### A calendar event with two repeat rules keeps one instance
+### A calendar event drops its first date when the repeat rule skips it
 
-Bug. icalendar returns a list when an event has more than one `RRULE`, and `_rule_text` cannot read it, so the event
-falls back to its first occurrence.
+Bug. When DTSTART does not match the rule (a Wednesday start with a weekly `BYDAY=MO` rule), the DTSTART date is
+dropped, though RFC 5545 counts it as the first instance.
 
-**Considered:** build an `rruleset` with one rule per entry.
+**Considered:** emit DTSTART as an occurrence unless it is in EXDATE.
+
+Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+### A calendar event ignores its extra dates
+
+Bug. `_occurrences` skips RDATE values, so the extra dates a feed lists never show.
+
+**Considered:** `rruleset.rdate(...)` for each RDATE.
+
+Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+### A moved calendar instance shows on its old and new date
+
+Bug. An override VEVENT with a RECURRENCE-ID and the same UID shows on its new date, and the main event still shows the
+old one.
+
+**Considered:** collect RECURRENCE-IDs per UID and skip those dates when expanding the main event.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
 

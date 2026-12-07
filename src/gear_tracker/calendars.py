@@ -32,7 +32,7 @@ from urllib.error import URLError
 from urllib.parse import urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 
-from dateutil.rrule import rrulestr
+from dateutil.rrule import rruleset, rrulestr
 from icalendar import Calendar, vRecur
 from pydantic import BeforeValidator, StringConstraints
 
@@ -255,7 +255,7 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     """One (start, end) pair per occurrence that could touch the window, single or recurring.
 
     Recurrence is expanded with dateutil's RRULE parser. A rule dateutil cannot
-    read falls back to the one instance in the feed rather than being dropped.
+    read is skipped; if none can be read, the feed's one instance is kept.
     """
     dtstart_prop = component.get("dtstart")
     dtstart = dtstart_prop.dt
@@ -272,10 +272,15 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
     start_dt = datetime.combine(dtstart, datetime.min.time()) if all_day else dtstart
     aware = start_dt.tzinfo is not None
-    try:
-        rule = rrulestr(_rule_text(rrule_prop, start_dt), dtstart=start_dt)
-    except ValueError, TypeError:
-        logger.warning("could not parse a recurrence rule; keeping one instance")
+    rule = rruleset()
+    parsed = 0
+    for prop in rrule_prop if isinstance(rrule_prop, list) else [rrule_prop]:
+        try:
+            rule.rrule(rrulestr(_rule_text(prop, start_dt), dtstart=start_dt))
+            parsed += 1
+        except ValueError, TypeError:
+            logger.warning("could not parse a recurrence rule; skipping it")
+    if not parsed:
         return [(dtstart, end_of(dtstart))]
 
     pad = timedelta(days=1)

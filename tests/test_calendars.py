@@ -131,6 +131,32 @@ def test_an_all_day_weekly_rule_still_expands():
     ]
 
 
+def test_an_event_with_two_repeat_rules_keeps_both_series():
+    text = _ics(
+        _event(
+            "two",
+            "DTSTART:20260325T190000",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2",
+            "RRULE:FREQ=WEEKLY;BYDAY=TH;COUNT=2",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-26", "2026-03-30", "2026-04-02", "2026-04-06"]
+
+
+def test_a_bad_rule_beside_a_good_one_keeps_the_good_series():
+    text = _ics(
+        _event(
+            "mixed",
+            "DTSTART:20260325T190000",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2",
+            "RRULE:FREQ=WEEKLY;BYDAY=TH;BYSETPOS=0",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-06"]
+
+
 def test_redact_hides_the_query_string_where_a_private_token_lives():
     assert calendars.redact("https://cal.example.org/private/abc123/basic.ics?token=SECRET") == (
         "https://cal.example.org/private/abc123/basic.ics"
