@@ -87,21 +87,29 @@ Bug. `parse_ics` reads every VEVENT unguarded, so one that raises (a date DTSTAR
 
 Code: [`parse_ics`](../src/gear_tracker/calendars.py).
 
+### A moved calendar instance can drop another on the same start
+
+Bug. Two rows of one series on the same start, such as an override moved onto a date that already has an occurrence,
+collide on the table key (feed_id, uid, starts), so one is lost.
+
+**Considered:** make the stored uid unique per occurrence.
+
+Code: [`refresh_feed`](../src/gear_tracker/calendars.py).
+
+### A cancelled calendar event still shows
+
+Bug. A whole VEVENT with STATUS:CANCELLED still shows all its dates.
+
+**Considered:** drop any cancelled VEVENT.
+
+Code: [`parse_ics`](../src/gear_tracker/calendars.py).
+
 ### A calendar event's cancelled dates can stay
 
 Bug. `_occurrences` matches EXDATE by equality, so a UTC EXDATE on a floating start, or a date-only EXDATE on a timed
 start, never cancels the occurrence.
 
 **Considered:** normalize EXDATE values to the occurrence's frame before comparing.
-
-Code: [`_occurrences`](../src/gear_tracker/calendars.py).
-
-### A moved calendar instance shows on its old and new date
-
-Bug. An override VEVENT with a RECURRENCE-ID and the same UID shows on its new date, and the main event still shows the
-old one.
-
-**Considered:** collect RECURRENCE-IDs per UID and skip those dates when expanding the main event.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
 
@@ -257,6 +265,16 @@ Code: [`claimable`](../client/src/lib/reservations.ts), [`link_out_to_reservatio
 
 **Won't because:** a check-out under a mistyped name makes its own one-day event (FR-RES-38), which the data cannot tell
 from a real event the same day. Refusing one blocks the one-tap fix for the other.
+
+### A calendar override moves only its own date
+
+Bug. `RECURRENCE-ID;RANGE=THISANDFUTURE` moves only that one date. The later dates stay where they were.
+
+**Considered:** shift every later occurrence by the override's offset.
+
+Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+**Won't because:** rare in feeds.
 
 ### A busy database can leave a half-made join
 

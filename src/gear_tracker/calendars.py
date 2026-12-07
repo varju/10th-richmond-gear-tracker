@@ -231,6 +231,23 @@ def _exdates(component: Any) -> set[Any]:
     return out
 
 
+def _in_frame(value: Any, start: datetime, all_day: bool, as_written: bool = False) -> datetime:
+    """A date or datetime in the start's frame: zoned, floating or all-day.
+
+    `as_written` keeps an all-day start's date as the value spells it, with no zone conversion.
+    """
+    if not isinstance(value, datetime):
+        return datetime.combine(value, datetime.min.time() if all_day else start.timetz())
+    if all_day:
+        day = value.date() if as_written or value.tzinfo is None else value.astimezone(ZONE).date()
+        return datetime.combine(day, datetime.min.time())
+    if start.tzinfo is not None and value.tzinfo is None:
+        return value.replace(tzinfo=start.tzinfo)
+    if start.tzinfo is None and value.tzinfo is not None:
+        return value.astimezone(ZONE).replace(tzinfo=None)
+    return value
+
+
 def _rdates(component: Any, start: datetime, all_day: bool) -> list[datetime]:
     """RDATE values in the start's frame. A PERIOD counts as its start."""
     raw = component.get("rdate")
@@ -247,16 +264,7 @@ def _rdates(component: Any, start: datetime, all_day: bool) -> list[datetime]:
             value = getattr(item, "dt", item)
             if isinstance(value, tuple):
                 value = value[0]
-            if not isinstance(value, datetime):
-                value = datetime.combine(value, datetime.min.time() if all_day else start.timetz())
-            elif all_day:
-                value = datetime.combine(
-                    (value.astimezone(ZONE) if value.tzinfo else value).date(), datetime.min.time()
-                )
-            elif start.tzinfo is not None and value.tzinfo is None:
-                value = value.replace(tzinfo=start.tzinfo)
-            elif start.tzinfo is None and value.tzinfo is not None:
-                value = value.astimezone(ZONE).replace(tzinfo=None)
+            value = _in_frame(value, start, all_day)
             out.append(value)
     return out
 
@@ -281,12 +289,15 @@ def _rule_text(rrule_prop: Any, start: datetime) -> str:
     return recur.to_ical().decode()
 
 
-def _occurrences(component: Any, window_start: date, window_end: date) -> list[tuple[Any, Any]]:
+def _occurrences(
+    component: Any, window_start: date, window_end: date, replaced: frozenset[Any] = frozenset()
+) -> list[tuple[Any, Any]]:
     """One (start, end) pair per occurrence that could touch the window, single or recurring.
 
     Recurrence is expanded with dateutil's RRULE parser, plus any RDATE values.
     A rule or RDATE that cannot be read is skipped; if nothing can be read, the
-    feed's one instance is kept. Occurrences still running at the window's start count.
+    feed's one instance is kept unless an override replaces it. Occurrences still running at the window's start count.
+    `replaced` holds RECURRENCE-ID values of override events; those occurrences are skipped.
     DTSTART is always the first instance and counts toward COUNT (RFC 5545).
     """
     dtstart_prop = component.get("dtstart")
@@ -297,12 +308,15 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     def end_of(start: Any) -> Any:
         return start + duration if duration is not None else start
 
-    rrule_prop = component.get("rrule")
-    if rrule_prop is None and component.get("rdate") is None:
-        return [(dtstart, end_of(dtstart))]
-
     all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
     start_dt = datetime.combine(dtstart, datetime.min.time()) if all_day else dtstart
+    skipped = {_in_frame(value, start_dt, all_day, as_written=True) for value in replaced}
+    single = [] if start_dt in skipped else [(dtstart, end_of(dtstart))]
+
+    is_override = "recurrence-id" in component
+    rrule_prop = None if is_override else component.get("rrule")
+    if rrule_prop is None and (is_override or component.get("rdate") is None):
+        return single
     aware = start_dt.tzinfo is not None
     rule = rruleset()
     parsed = 0
@@ -320,7 +334,7 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
             logger.warning("could not parse a recurrence rule; skipping it")
     extra = _rdates(component, start_dt, all_day)
     if rules and not parsed and not extra:
-        return [(dtstart, end_of(dtstart))]
+        return single
     rule.rdate(start_dt)
     for value in extra:
         rule.rdate(value)
@@ -337,7 +351,7 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     out: list[tuple[Any, Any]] = []
     for occurrence in rule.between(between_start, between_end, inc=True):
         start = occurrence.date() if all_day else occurrence
-        if start in exdates or occurrence in exdates:
+        if start in exdates or occurrence in exdates or occurrence in skipped:
             continue
         out.append((start, end_of(start)))
     return out
@@ -352,6 +366,15 @@ def _uid_of(component: Any, summary: str, dtstart: Any) -> str:
     return hashlib.sha1(f"{summary}|{dtstart}".encode(), usedforsecurity=False).hexdigest()
 
 
+def _is_cancelled_override(component: Any) -> bool:
+    return "recurrence-id" in component and str(component.get("status", "")).upper() == "CANCELLED"
+
+
+def _moves_or_cancels(component: Any) -> bool:
+    """An override replaces its instance only if it says where the instance went, or that it is gone."""
+    return "recurrence-id" in component and (component.get("dtstart") is not None or _is_cancelled_override(component))
+
+
 def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
     """Every event, and every occurrence of a recurring one, touching the keep window.
 
@@ -363,15 +386,32 @@ def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
     window_start = today - timedelta(days=LOOKBACK_DAYS)
     window_end = today + timedelta(days=LOOKAHEAD_DAYS)
 
+    replaced: dict[str, set[Any]] = {}
+    for component in calendar.walk("VEVENT"):
+        if not component.get("uid") or not _moves_or_cancels(component):
+            continue
+        try:
+            value = cast(Any, component["recurrence-id"]).dt
+        except AttributeError, ValueError:
+            value = None
+        if not isinstance(value, date):
+            logger.warning("could not parse a RECURRENCE-ID; skipping it")
+            continue
+        replaced.setdefault(str(component["uid"]), set()).add(value)
+
     out: list[dict[str, Any]] = []
     for component in calendar.walk("VEVENT"):
         if component.get("dtstart") is None:
+            continue
+        if _is_cancelled_override(component):
             continue
         summary = str(component.get("summary", ""))
         dtstart = cast(Any, component["dtstart"]).dt
         all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
         uid = _uid_of(component, summary, dtstart)
-        for start, end in _occurrences(component, window_start, window_end):
+        is_master = "recurrence-id" not in component and component.get("uid")
+        skip = frozenset(replaced.get(str(component["uid"]), ())) if is_master else frozenset()
+        for start, end in _occurrences(component, window_start, window_end, skip):
             if all_day:
                 starts, ends = start, end
                 if ends > starts:

@@ -495,3 +495,143 @@ def test_adding_a_feed_that_raises_keeps_the_row_with_its_error(db, ics_server, 
     feed = calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/feed.ics", label="Odd"), now=NOW)
     assert feed["last_error"] is not None
     assert [f["id"] for f in calendars.list_feeds(db)] == [feed["id"]]
+
+
+def test_an_override_moves_one_instance_off_its_old_date():
+    text = _ics(
+        _event("mv", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event("mv", "RECURRENCE-ID:20260406T190000", "DTSTART:20260408T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-13", "2026-04-08"]
+
+
+def test_an_override_for_the_first_instance_replaces_it():
+    text = _ics(
+        _event("mv2", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("mv2", "RECURRENCE-ID:20260330T190000", "DTSTART:20260331T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-03-31", "2026-04-06"]
+
+
+def test_a_utc_override_id_matches_a_zoned_start():
+    text = _ics(
+        _event("mv3", "DTSTART;TZID=America/Vancouver:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event(
+            "mv3",
+            "RECURRENCE-ID:20260407T020000Z",
+            "DTSTART;TZID=America/Vancouver:20260409T190000",
+        ),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-09", "2026-04-13"]
+
+
+def test_a_date_override_id_matches_an_all_day_start():
+    text = _ics(
+        _event("mv4", "DTSTART;VALUE=DATE:20260401", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("mv4", "RECURRENCE-ID;VALUE=DATE:20260408", "DTSTART;VALUE=DATE:20260409"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-04-01", "2026-04-09"]
+
+
+def test_a_cancelled_override_removes_the_instance():
+    text = _ics(
+        _event("mv5", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event("mv5", "RECURRENCE-ID:20260406T190000", "DTSTART:20260406T190000", "STATUS:CANCELLED"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-13"]
+
+
+def test_a_broken_recurrence_id_is_skipped_without_failing_the_feed():
+    text = _ics(
+        _event("bad", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("bad", "RECURRENCE-ID:garbage", "DTSTART:20260408T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-06", "2026-04-08"]
+
+
+def test_an_override_of_the_first_date_replaces_it_when_the_rule_is_unreadable():
+    text = _ics(
+        _event("bogus", "DTSTART:20260330T190000", "RRULE:FREQ=BOGUS"),
+        _event("bogus", "RECURRENCE-ID:20260330T190000", "DTSTART:20260331T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-31"]
+
+
+def test_an_override_of_a_single_event_replaces_it():
+    text = _ics(
+        _event("one", "DTSTART:20260330T190000"),
+        _event("one", "RECURRENCE-ID:20260330T190000", "DTSTART:20260331T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-31"]
+
+
+def test_a_utc_midnight_override_id_keeps_its_written_date_on_an_all_day_start():
+    text = _ics(
+        _event("ad", "DTSTART;VALUE=DATE:20260401", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("ad", "RECURRENCE-ID:20260408T000000Z", "DTSTART;VALUE=DATE:20260409"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-04-01", "2026-04-09"]
+
+
+def test_an_override_without_a_start_leaves_the_instance_alone():
+    text = _ics(
+        _event("nostart", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("nostart", "RECURRENCE-ID:20260406T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-06"]
+
+
+def test_an_override_with_its_own_rule_keeps_only_its_start():
+    text = _ics(
+        _event("own", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event("own", "RECURRENCE-ID:20260406T190000", "DTSTART:20260407T190000", "RRULE:FREQ=DAILY;COUNT=5"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-07", "2026-04-13"]
+
+
+def test_an_override_that_keeps_its_date_shows_once():
+    text = _ics(
+        _event("keep", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        "BEGIN:VEVENT\nUID:keep\nSUMMARY:Renamed\nRECURRENCE-ID:20260406T190000\nDTSTART:20260406T190000\nEND:VEVENT\n",
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [(e["starts"], e["summary"]) for e in found] == [("2026-03-30", "keep"), ("2026-04-06", "Renamed")]
+
+
+def test_two_overrides_swapping_dates_both_show():
+    text = _ics(
+        _event("swap", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event("swap", "RECURRENCE-ID:20260406T190000", "DTSTART:20260413T190000"),
+        _event("swap", "RECURRENCE-ID:20260413T190000", "DTSTART:20260406T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-06", "2026-04-13"]
+
+
+def test_a_period_recurrence_id_is_skipped_without_failing_the_feed():
+    text = _ics(
+        _event("per", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("per", "RECURRENCE-ID;VALUE=PERIOD:20260406T190000Z/PT1H", "DTSTART:20260408T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-06", "2026-04-08"]
+
+
+def test_an_override_with_two_recurrence_ids_is_skipped_and_the_feed_still_reads():
+    text = _ics(
+        _event("dup", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+        _event("dup", "RECURRENCE-ID:20260406T190000", "RECURRENCE-ID:20260407T190000", "DTSTART:20260408T190000"),
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert "2026-03-30" in [e["starts"] for e in found]
