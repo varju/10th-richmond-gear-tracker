@@ -51,12 +51,12 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
-### A moved calendar instance can drop another on the same start
+### Two occurrences of one series on the same day can drop one
 
-Bug. Two rows of one series on the same start, such as an override moved onto a date that already has an occurrence,
-collide on the table key (feed_id, uid, starts), so one is lost.
+Bug. Rows are keyed on (feed_id, uid, starts), and a series' own occurrences share one uid, so an RDATE on the same day
+as a rule instance, or a rule that repeats within a day, keeps only one row. Its end date may be the wrong one.
 
-**Considered:** make the stored uid unique per occurrence.
+**Considered:** none yet.
 
 Code: [`refresh_feed`](../src/gear_tracker/calendars.py).
 

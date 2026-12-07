@@ -359,6 +359,12 @@ def test_a_feed_url_must_be_https(url):
 # --- fetching, over real HTTPS --------------------------------------------------------------
 
 
+MOVED_ONTO_ANOTHER = _ics(
+    _event("mv6", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
+    "BEGIN:VEVENT\nUID:mv6\nSUMMARY:Moved\nRECURRENCE-ID:20260406T190000\nDTSTART:20260413T190000\nEND:VEVENT\n",
+)
+
+
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         if self.path in ("/to-http", "/to-https"):
@@ -367,8 +373,8 @@ class _Handler(BaseHTTPRequestHandler):
             port = cast(ThreadingHTTPServer, self.server).server_port
             self.send_header("Location", f"{scheme}://127.0.0.1:{port}/feed.ics")
             self.end_headers()
-        elif self.path == "/feed.ics":
-            body = FIXTURE.encode()
+        elif self.path in (bodies := {"/feed.ics": FIXTURE, "/moved.ics": MOVED_ONTO_ANOTHER}):
+            body = bodies[self.path].encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/calendar")
             self.send_header("Content-Length", str(len(body)))
@@ -422,6 +428,12 @@ def test_a_labelled_feed_prefixes_its_event_names(db, ics_server):
     summaries = {e["summary"] for e in calendars.upcoming_events(db)}
     assert "Cubs: Spring Camp" in summaries
     assert "Spring Camp" not in summaries
+
+
+def test_an_instance_moved_onto_another_keeps_both_rows(db, ics_server):
+    calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/moved.ics"), now=NOW)
+    found = sorted((e["starts"], e["summary"]) for e in calendars.upcoming_events(db))
+    assert found == [("2026-03-30", "mv6"), ("2026-04-13", "Moved"), ("2026-04-13", "mv6")]
 
 
 def test_an_unlabelled_feed_leaves_event_names_bare(db, ics_server):
@@ -748,6 +760,15 @@ def test_two_overrides_swapping_dates_both_show():
     assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-06", "2026-04-13"]
 
 
+def test_an_override_has_its_own_uid():
+    found = calendars.parse_ics(MOVED_ONTO_ANOTHER, NOW)
+    assert sorted((e["starts"], e["uid"], e["summary"]) for e in found) == [
+        ("2026-03-30", "mv6", "mv6"),
+        ("2026-04-13", "mv6", "mv6"),
+        ("2026-04-13", "mv6/20260406T190000", "Moved"),
+    ]
+
+
 def test_a_period_recurrence_id_is_skipped_without_failing_the_feed():
     text = _ics(
         _event("per", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
@@ -757,13 +778,14 @@ def test_a_period_recurrence_id_is_skipped_without_failing_the_feed():
     assert sorted(e["starts"] for e in found) == ["2026-03-30", "2026-04-06", "2026-04-08"]
 
 
-def test_an_override_with_two_recurrence_ids_is_skipped_and_the_feed_still_reads():
+def test_an_override_with_two_recurrence_ids_shows_beside_the_series():
     text = _ics(
         _event("dup", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3"),
         _event("dup", "RECURRENCE-ID:20260406T190000", "RECURRENCE-ID:20260407T190000", "DTSTART:20260408T190000"),
     )
     found = calendars.parse_ics(text, NOW)
     assert "2026-03-30" in [e["starts"] for e in found]
+    assert "2026-04-08" in [e["starts"] for e in found]
 
 
 def test_a_feed_where_no_event_can_be_read_is_an_error():

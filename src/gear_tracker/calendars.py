@@ -389,11 +389,14 @@ def _occurrences(
 
 def _uid_of(component: Any, summary: str, dtstart: Any) -> str:
     raw = component.get("uid")
-    if raw:
-        return str(raw)
     # Some feeds omit UID. A stable stand-in, so a re-fetch replaces the same row rather than
     # piling up duplicates.
-    return hashlib.sha1(f"{summary}|{dtstart}".encode(), usedforsecurity=False).hexdigest()
+    uid = str(raw) if raw else hashlib.sha1(f"{summary}|{dtstart}".encode(), usedforsecurity=False).hexdigest()
+    rid = component.get("recurrence-id")
+    if rid is None:
+        return uid
+    # An override is its own instance; its own uid keeps a move onto another instance's start from replacing that row.
+    return "/".join([uid, *(v.to_ical().decode() for v in (rid if isinstance(rid, list) else [rid]))])
 
 
 def _is_cancelled(component: Any) -> bool:
