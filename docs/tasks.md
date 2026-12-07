@@ -31,6 +31,17 @@ until the locker.
 
 Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
 
+### The server's today follows the machine's zone
+
+Bug. `views.today` uses the process's `TZ`, which `compose.yaml` defaults to UTC. `_checked_in_from_today` and
+`calendars.py` use America/Vancouver, as NFR-DATA-12 says. A server with `TZ` unset dates evening check-outs and pool
+blockers a day ahead. The live server sets `TZ`, so it is not affected.
+
+**Decided:** add `localtime.today(ms)` in the group's zone and use it in `views.today`'s callers,
+`_checked_in_from_today` and `calendars.py`.
+
+Code: [`views.today`](../src/gear_tracker/views.py), [`localtime`](../src/gear_tracker/localtime.py).
+
 ### Weighing tests flake under load
 
 Chore. `make check` failed once on `Weighing.test.tsx`, which test unknown; it passed on rerun.
