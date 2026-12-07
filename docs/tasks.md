@@ -69,20 +69,20 @@ gear. The incoming item or stack can itself clash on the added days, and the dat
 Code: [`extendToToday`](../client/src/lib/reservations.ts), [`join`](../client/src/lib/movement.ts),
 [`_join_event`](../src/gear_tracker/assistant.py).
 
-### A calendar event drops its first date when the repeat rule skips it
-
-Bug. When DTSTART does not match the rule (a Wednesday start with a weekly `BYDAY=MO` rule), the DTSTART date is
-dropped, though RFC 5545 counts it as the first instance.
-
-**Considered:** emit DTSTART as an occurrence unless it is in EXDATE.
-
-Code: [`_occurrences`](../src/gear_tracker/calendars.py).
-
 ### A calendar event ignores its extra dates
 
 Bug. `_occurrences` skips RDATE values, so the extra dates a feed lists never show.
 
 **Considered:** `rruleset.rdate(...)` for each RDATE.
+
+Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+### A calendar event's cancelled dates can stay
+
+Bug. `_occurrences` matches EXDATE by equality, so a UTC EXDATE on a floating start, or a date-only EXDATE on a timed
+start, never cancels the occurrence.
+
+**Considered:** normalize EXDATE values to the occurrence's frame before comparing.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
 

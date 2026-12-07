@@ -256,6 +256,7 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
 
     Recurrence is expanded with dateutil's RRULE parser. A rule dateutil cannot
     read is skipped; if none can be read, the feed's one instance is kept.
+    DTSTART is always the first instance and counts toward COUNT (RFC 5545).
     """
     dtstart_prop = component.get("dtstart")
     dtstart = dtstart_prop.dt
@@ -276,12 +277,18 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     parsed = 0
     for prop in rrule_prop if isinstance(rrule_prop, list) else [rrule_prop]:
         try:
-            rule.rrule(rrulestr(_rule_text(prop, start_dt), dtstart=start_dt))
+            parsed_rule = rrulestr(_rule_text(prop, start_dt), dtstart=start_dt)
+            count = vRecur(prop).get("COUNT")
+            if count and parsed_rule.after(start_dt, inc=True) != start_dt:
+                parsed_rule = parsed_rule.replace(count=count[0] - 1) if count[0] > 1 else None
+            if parsed_rule is not None:
+                rule.rrule(parsed_rule)
             parsed += 1
         except ValueError, TypeError:
             logger.warning("could not parse a recurrence rule; skipping it")
     if not parsed:
         return [(dtstart, end_of(dtstart))]
+    rule.rdate(start_dt)
 
     pad = timedelta(days=1)
     between_start = datetime.combine(window_start - pad, datetime.min.time())

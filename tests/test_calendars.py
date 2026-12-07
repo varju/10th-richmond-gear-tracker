@@ -141,7 +141,7 @@ def test_an_event_with_two_repeat_rules_keeps_both_series():
         )
     )
     found = calendars.parse_ics(text, NOW)
-    assert [e["starts"] for e in found] == ["2026-03-26", "2026-03-30", "2026-04-02", "2026-04-06"]
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-03-26", "2026-03-30"]
 
 
 def test_a_bad_rule_beside_a_good_one_keeps_the_good_series():
@@ -154,7 +154,26 @@ def test_a_bad_rule_beside_a_good_one_keeps_the_good_series():
         )
     )
     found = calendars.parse_ics(text, NOW)
-    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-06"]
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-03-30"]
+
+
+def test_a_start_the_rule_skips_is_still_the_first_date():
+    text = _ics(_event("skip", "DTSTART:20260325T190000", "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-25", "2026-03-30"]
+
+
+def test_an_exdate_on_a_start_the_rule_skips_drops_it():
+    text = _ics(
+        _event(
+            "skipex",
+            "DTSTART:20260325T190000",
+            "EXDATE:20260325T190000",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30"]
 
 
 def test_redact_hides_the_query_string_where_a_private_token_lives():
