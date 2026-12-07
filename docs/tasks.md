@@ -87,14 +87,6 @@ collide on the table key (feed_id, uid, starts), so one is lost.
 
 Code: [`refresh_feed`](../src/gear_tracker/calendars.py).
 
-### A cancelled calendar event still shows
-
-Bug. A whole VEVENT with STATUS:CANCELLED still shows all its dates.
-
-**Considered:** drop any cancelled VEVENT.
-
-Code: [`parse_ics`](../src/gear_tracker/calendars.py).
-
 ### Native printing hides errors
 
 Bug. The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion

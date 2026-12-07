@@ -648,6 +648,33 @@ def test_a_cancelled_override_removes_the_instance():
     assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-13"]
 
 
+def test_a_cancelled_single_event_is_dropped():
+    text = _ics(_event("c1", "DTSTART:20260330T190000", "STATUS:cancelled"))
+    assert calendars.parse_ics(text, NOW) == []
+
+
+def test_a_cancelled_recurring_master_yields_nothing():
+    text = _ics(_event("c2", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3", "STATUS:CANCELLED"))
+    assert calendars.parse_ics(text, NOW) == []
+
+
+def test_a_cancelled_event_beside_a_good_one_keeps_the_good_one():
+    text = _ics(
+        _event("c3", "DTSTART:20260330T190000", "STATUS:CANCELLED"),
+        _event("good", "DTSTART;VALUE=DATE:20260326", "DTEND;VALUE=DATE:20260327"),
+    )
+    assert [e["uid"] for e in calendars.parse_ics(text, NOW)] == ["good"]
+
+
+def test_a_cancelled_series_drops_its_moved_instances():
+    text = _ics(
+        _event("c4", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=3", "STATUS:CANCELLED"),
+        _event("c4", "RECURRENCE-ID:20260406T190000", "DTSTART:20260408T190000"),
+        _event("c4", "RECURRENCE-ID:20260413T190000", "DTSTART:20260413T190000", "STATUS:CONFIRMED"),
+    )
+    assert calendars.parse_ics(text, NOW) == []
+
+
 def test_a_broken_recurrence_id_is_skipped_without_failing_the_feed():
     text = _ics(
         _event("bad", "DTSTART:20260330T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),

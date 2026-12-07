@@ -389,20 +389,20 @@ def _uid_of(component: Any, summary: str, dtstart: Any) -> str:
     return hashlib.sha1(f"{summary}|{dtstart}".encode(), usedforsecurity=False).hexdigest()
 
 
-def _is_cancelled_override(component: Any) -> bool:
-    return "recurrence-id" in component and str(component.get("status", "")).upper() == "CANCELLED"
+def _is_cancelled(component: Any) -> bool:
+    return str(component.get("status", "")).upper() == "CANCELLED"
 
 
 def _moves_or_cancels(component: Any) -> bool:
     """An override replaces its instance only if it says where the instance went, or that it is gone."""
-    return "recurrence-id" in component and (component.get("dtstart") is not None or _is_cancelled_override(component))
+    return "recurrence-id" in component and (component.get("dtstart") is not None or _is_cancelled(component))
 
 
 def _event_rows(
     component: Any, replaced: dict[str, set[Any]], window_start: date, window_end: date
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    if component.get("dtstart") is None or _is_cancelled_override(component):
+    if component.get("dtstart") is None or _is_cancelled(component):
         return out
     summary = str(component.get("summary", ""))
     dtstart = component["dtstart"].dt
@@ -456,10 +456,13 @@ def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
         read += 1
         return rows
 
+    cancelled_series = {
+        str(c["uid"]) for c in calendar.walk("VEVENT") if c.get("uid") and "recurrence-id" not in c and _is_cancelled(c)
+    }
     replaced: dict[str, set[Any]] = {}
     override_rows: dict[int, list[dict[str, Any]] | None] = {}
     for component in calendar.walk("VEVENT"):
-        if not component.get("uid") or not _moves_or_cancels(component):
+        if not component.get("uid") or not _moves_or_cancels(component) or str(component["uid"]) in cancelled_series:
             continue
         try:
             value = cast(Any, component["recurrence-id"]).dt
@@ -474,6 +477,8 @@ def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
 
     out: list[dict[str, Any]] = []
     for component in calendar.walk("VEVENT"):
+        if "recurrence-id" in component and component.get("uid") and str(component["uid"]) in cancelled_series:
+            continue
         rows = override_rows[id(component)] if id(component) in override_rows else rows_of(component, replaced)
         out.extend(rows or [])
     if skipped and not read:
