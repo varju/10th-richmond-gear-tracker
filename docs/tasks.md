@@ -62,8 +62,7 @@ uploads such as `01M1M5SNMMJSKCGN1FDSN4QVPT.jpg` stay in both.
 - The nightly `gear-backup` deletes unused files after its snapshot.
 - The off-site photos step becomes `rclone sync` with `--max-delete`, as `daily/` is. Update `docs/deploy.md` and its
   restore notes. The pluto job change is separate, outside this repo.
-
-**Open:** whether a photo on a merged-away item counts as shown, since unmerge can bring it back.
+- A merged-away item shows no photos. An unmerge more than 30 days later brings it back with broken photos.
 
 Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
 
