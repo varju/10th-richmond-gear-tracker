@@ -120,7 +120,8 @@ export interface AssistantToken {
  * An upcoming event from a calendar feed (FR-RES-20): a name and a date range for the
  * reservation form and a scanning session to suggest. `starts` and `ends` are calendar
  * dates, "YYYY-MM-DD", the same shape a reservation's own dates take. `uid` is the feed's
- * event id; a recurring event's occurrences share one, so a list keyed on it also needs `starts`.
+ * event id; a recurring event's occurrences share one, so a list keyed on it also needs `starts` and `ends`.
+ * Another feed can reuse a uid, so key on the feed too, or on the name and dates.
  */
 export interface CalendarEvent {
   uid: string;

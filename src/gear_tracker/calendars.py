@@ -184,7 +184,7 @@ def upcoming_events(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     """
     rows = conn.execute(
         "SELECT e.uid, e.summary, f.label, e.starts, e.ends, e.all_day "
-        "FROM calendar_events e JOIN calendar_feeds f ON f.id = e.feed_id ORDER BY e.starts"
+        "FROM calendar_events e JOIN calendar_feeds f ON f.id = e.feed_id ORDER BY e.starts, e.ends, e.uid"
     ).fetchall()
     return [
         {

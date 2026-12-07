@@ -98,15 +98,6 @@ backup.
 
 **Considered:** none yet.
 
-### Two occurrences of one series on the same day can drop one
-
-Bug. Rows are keyed on (feed_id, uid, starts), and a series' own occurrences share one uid, so an RDATE on the same day
-as a rule instance, or a rule that repeats within a day, keeps only one row. Its end date may be the wrong one.
-
-**Considered:** none yet.
-
-Code: [`refresh_feed`](../src/gear_tracker/calendars.py).
-
 ### Native printing hides errors
 
 Bug. The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion

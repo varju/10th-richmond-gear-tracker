@@ -150,3 +150,28 @@ def test_http_calendar_feeds_become_https(tmp_path):
     with open_db(db) as conn:
         urls = [r[0] for r in conn.execute("SELECT url FROM calendar_feeds ORDER BY id")]
     assert urls == ["https://x.org/a.ics", "https://x.org/b.ics"]
+
+
+def test_calendar_rows_survive_the_key_gaining_ends(tmp_path):
+    before = tmp_path / "before"
+    before.mkdir()
+    for f in MIGRATIONS_DIR.glob("*.sql"):
+        if f.name < "0019":
+            (before / f.name).write_text(f.read_text())
+    db = tmp_path / "events.db"
+    migrate(db, before)
+    rows = [("f", "u", "S", "2026-04-04", "2026-04-04", 0), ("f", "u", "S", "2026-04-11", "2026-04-12", 1)]
+    insert = "INSERT INTO calendar_events (feed_id, uid, summary, starts, ends, all_day) VALUES (?, ?, ?, ?, ?, ?)"
+    with open_db(db) as conn:
+        conn.execute("INSERT INTO calendar_feeds (id, url, label, added_at) VALUES ('f', 'https://x.org/f.ics', '', 0)")
+        conn.executemany(insert, rows)
+
+    migrate(db)
+    with open_db(db) as conn:
+        found = conn.execute(
+            "SELECT feed_id, uid, summary, starts, ends, all_day FROM calendar_events ORDER BY starts"
+        ).fetchall()
+        assert [tuple(r) for r in found] == rows
+        conn.execute(insert, ("f", "u", "S", "2026-04-04", "2026-04-05", 0))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(insert, ("f", "u", "S", "2026-04-04", "2026-04-04", 0))

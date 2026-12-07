@@ -18,7 +18,7 @@ export const eventNameKey = (name: string) => tidyName(name).toLowerCase();
 /** Soonest first, one row per event: feeds listing the same name on the same dates are one (FR-RES-26). */
 function distinct(events: CalendarEvent[]): CalendarEvent[] {
   const rows = new Map<string, CalendarEvent>();
-  for (const e of [...events].sort((a, b) => a.starts.localeCompare(b.starts))) {
+  for (const e of [...events].sort((a, b) => a.starts.localeCompare(b.starts) || a.ends.localeCompare(b.ends))) {
     const k = `${eventNameKey(e.summary)}\n${e.starts}\n${e.ends}`;
     if (!rows.has(k)) rows.set(k, e);
   }

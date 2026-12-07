@@ -364,6 +364,12 @@ MOVED_ONTO_ANOTHER = _ics(
     "BEGIN:VEVENT\nUID:mv6\nSUMMARY:Moved\nRECURRENCE-ID:20260406T190000\nDTSTART:20260413T190000\nEND:VEVENT\n",
 )
 
+SAME_DAY_RDATE = _ics(
+    _event("sd1", "DTSTART:20260404T180000", "DURATION:PT8H", "RRULE:FREQ=WEEKLY;COUNT=2", "RDATE:20260404T090000")
+)
+TWICE_A_DAY = _ics(_event("sd2", "DTSTART:20260404T090000", "DURATION:PT6H", "RRULE:FREQ=HOURLY;INTERVAL=12;COUNT=2"))
+SAME_DATES = _ics(_event("sd3", "DTSTART:20260404T090000", "DURATION:PT1H", "RDATE:20260404T140000"))
+
 
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
@@ -373,7 +379,15 @@ class _Handler(BaseHTTPRequestHandler):
             port = cast(ThreadingHTTPServer, self.server).server_port
             self.send_header("Location", f"{scheme}://127.0.0.1:{port}/feed.ics")
             self.end_headers()
-        elif self.path in (bodies := {"/feed.ics": FIXTURE, "/moved.ics": MOVED_ONTO_ANOTHER}):
+        elif self.path in (
+            bodies := {
+                "/feed.ics": FIXTURE,
+                "/moved.ics": MOVED_ONTO_ANOTHER,
+                "/same-day-rdate.ics": SAME_DAY_RDATE,
+                "/twice-a-day.ics": TWICE_A_DAY,
+                "/same-dates.ics": SAME_DATES,
+            }
+        ):
             body = bodies[self.path].encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/calendar")
@@ -434,6 +448,25 @@ def test_an_instance_moved_onto_another_keeps_both_rows(db, ics_server):
     calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/moved.ics"), now=NOW)
     found = sorted((e["starts"], e["summary"]) for e in calendars.upcoming_events(db))
     assert found == [("2026-03-30", "mv6"), ("2026-04-13", "Moved"), ("2026-04-13", "mv6")]
+
+
+def _spans(db):
+    return sorted((e["starts"], e["ends"]) for e in calendars.upcoming_events(db))
+
+
+def test_an_rdate_on_a_rule_day_keeps_both_end_dates(db, ics_server):
+    calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/same-day-rdate.ics"), now=NOW)
+    assert _spans(db) == [("2026-04-04", "2026-04-04"), ("2026-04-04", "2026-04-05"), ("2026-04-11", "2026-04-12")]
+
+
+def test_a_rule_that_repeats_within_a_day_keeps_both_end_dates(db, ics_server):
+    calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/twice-a-day.ics"), now=NOW)
+    assert _spans(db) == [("2026-04-04", "2026-04-04"), ("2026-04-04", "2026-04-05")]
+
+
+def test_two_occurrences_with_the_same_dates_keep_one_row(db, ics_server):
+    calendars.add_feed(db, calendars.FeedInput(url=f"{ics_server}/same-dates.ics"), now=NOW)
+    assert _spans(db) == [("2026-04-04", "2026-04-04")]
 
 
 def test_an_unlabelled_feed_leaves_event_names_bare(db, ics_server):
