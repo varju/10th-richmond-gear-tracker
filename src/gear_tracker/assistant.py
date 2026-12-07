@@ -1055,7 +1055,7 @@ def _category(state: dict[str, Any], category_id: str | None) -> None:
 def _sorted_categories(state: dict[str, Any], category_ids: list[str]) -> list[str]:
     """Unique, ordered by category name, so two devices record the same set the same way."""
     unique = list(dict.fromkeys(category_ids))
-    return sorted(unique, key=lambda cid: views.category_name(state, cid))
+    return sorted(unique, key=lambda cid: views.category_name(state, cid).casefold())
 
 
 def create_item(
@@ -1199,6 +1199,8 @@ def update_item(item_id: str, fields: ItemFields) -> dict[str, Any]:
     A unit's `purchase_date` is its own; null clears it, and it shows its generic's again (FR-INV-56).
     A home is a location or a person (`home_user_id`, "Kept by Sam"), never both: setting one clears the other
     and a person's home clears the shelf (FR-INV-59).
+    `category_ids` is the whole set; only the categories added and removed are recorded, so another phone's
+    change meanwhile stands.
     """
     with _open() as (conn, who):
         state = _state(conn)
@@ -1218,12 +1220,24 @@ def update_item(item_id: str, fields: ItemFields) -> dict[str, Any]:
             patch["home_user_id"] = None
         elif (patch.get("sub_location") or "").strip() and it.get("home_user_id") and "home_user_id" not in patch:
             raise BadRequest("gear kept by a person has no shelf")
+        category_draft = None
         if "category_ids" in patch:
             if it.get("parent_id"):
                 raise BadRequest("a unit takes its generic's categories")
-            for category_id in patch["category_ids"] or []:
+            wanted = patch.pop("category_ids") or []
+            for category_id in wanted:
                 _category(state, category_id)
-            patch["category_ids"] = _sorted_categories(state, patch["category_ids"] or [])
+            old = views.categories_of(state, it)
+            added = _sorted_categories(state, [c for c in wanted if c not in old])
+            removed = [c for c in old if c not in wanted]
+            if added or removed:
+                value = _sorted_categories(state, [*(c for c in old if c not in removed), *added])
+                category_draft = _draft(
+                    "item",
+                    it["id"],
+                    "field_changed",
+                    {"field": "category_ids", "value": value, "old": old, "added": added, "removed": removed},
+                )
         if ("empty_weight" in patch or "capacity" in patch) and views.is_pool(it):
             raise BadRequest("a pool is counted, not weighed")
         if patch.get("empty_weight") and it.get("generic"):
@@ -1234,13 +1248,12 @@ def update_item(item_id: str, fields: ItemFields) -> dict[str, Any]:
             patch["number"] = patch["number"].strip()
             if _number_taken(state, it["parent_id"], patch["number"], it["id"]):
                 raise Conflict(f"#{patch['number']} is taken")
-        # A list compares by value, not like the fallback `category_id` it may still carry, so
-        # the old side of the diff is the resolved set, not the raw field.
-        before = {**it, "category_ids": views.categories_of(state, it)} if "category_ids" in patch else it
         drafts = [
             _draft("item", it["id"], "field_changed", {"field": field, "value": value, "old": old})
-            for field, value, old in _changes(before, patch)
+            for field, value, old in _changes(it, patch)
         ]
+        if category_draft:
+            drafts.append(category_draft)
         _push(conn, who, drafts)
         return {"item_id": it["id"], "changed": [d["payload"]["field"] for d in drafts]}
 

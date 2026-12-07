@@ -354,12 +354,13 @@ function rawCategoryIds(it: Item): string[] {
   return [];
 }
 
-/** A unit's categories are its generic's; anything else carries its own (FR-SET-07). Drops unknown or deleted ids. */
+/** A unit's categories are its generic's; anything else carries its own (FR-SET-07). Live ones only, by name. */
 export function categoriesOf(state: State, it: Item): string[] {
   const source = isUnit(it) ? parentOf(state, it) : it;
-  const ids = source ? rawCategoryIds(source) : [];
-  const live = new Set(categories(state).map((c) => c.id));
-  return ids.filter((id) => live.has(id));
+  const own = new Set(source ? rawCategoryIds(source) : []);
+  return categories(state)
+    .map((c) => c.id)
+    .filter((id) => own.has(id));
 }
 
 /** The names of categoriesOf, joined for one cell or line. Empty string when there are none. */

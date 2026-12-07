@@ -532,6 +532,16 @@ class FieldChanged(_Incoming):
         if self.entity_type == "found_report" and (field != "resolved" or not isinstance(value, bool)):
             # The report is the finder's words. A member marks it dealt with, and changes nothing else.
             raise ValueError("a found report can only be resolved")
+        if self.entity_type == "item" and field == "category_ids":
+            extra = self.payload.model_extra or {}
+            if ("added" in extra) != ("removed" in extra):
+                raise ValueError("added and removed go together")
+            for key in ("added", "removed"):
+                ids = extra.get(key, [])
+                if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                    raise ValueError(f"{key} must be a list of category ids")
+            if "added" in extra and not (extra["added"] or extra["removed"]):
+                raise ValueError("a category change adds or removes something")
         model = KNOWN_FIELDS.get(self.entity_type)
         if model is not None and field in model.model_fields:
             try:

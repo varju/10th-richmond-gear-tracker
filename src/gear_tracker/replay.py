@@ -256,6 +256,27 @@ def _correct_lot(entity: dict[str, Any], p: dict[str, Any]) -> None:
             return
 
 
+def _is_category_edit(event: Event) -> bool:
+    """An item's category change that names what was added and removed, not only the whole list (FR-SET-07)."""
+    p = event.payload
+    return (
+        event.entity_type == "item"
+        and p.get("field") == "category_ids"
+        and isinstance(p.get("added"), list)
+        and isinstance(p.get("removed"), list)
+    )
+
+
+def _with_category_edit(entity: dict[str, Any], p: dict[str, Any]) -> list[str]:
+    """The item's categories with one edit applied, so another device's edit meanwhile stands. Mirrors replay.ts."""
+    if "category_ids" in entity:
+        base = entity["category_ids"] or []
+    else:
+        base = [entity["category_id"]] if entity.get("category_id") else []
+    removed = set(p["removed"])
+    return list(dict.fromkeys([*(c for c in base if c not in removed), *p["added"]]))
+
+
 def replay(events: Iterable[Event], base: State | None = None) -> State:
     """Build state, from scratch or on top of a snapshot. Input order does not matter; replay order does.
 
@@ -296,7 +317,7 @@ def apply(entity: dict[str, Any], event: Event) -> None:
                 entity["created_by"] = event.actor_id
         case "field_changed":
             # Modified means the entity's own fields (FR-INV-03). Movements and notes do not count.
-            entity[p["field"]] = p["value"]
+            entity[p["field"]] = _with_category_edit(entity, p) if _is_category_edit(event) else p["value"]
             entity["modified_at"] = event.effective_at
             # A home is a location or a person, last write wins (FR-INV-59).
             if event.entity_type == "item" and p["value"] is not None:

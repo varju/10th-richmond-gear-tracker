@@ -133,9 +133,21 @@ function counted(label: string, payload: Record<string, unknown>): string {
   return typeof count === "number" ? `${label} · ${count}` : label;
 }
 
+/** The categories a change added and removed, or null for an older build's whole-list change (FR-SET-07). */
+function categoryDelta(state: State, p: Record<string, unknown>): { added: string; removed: string } | null {
+  if (p.field !== "category_ids" || !Array.isArray(p.added) || !Array.isArray(p.removed)) return null;
+  const names = (ids: unknown[]) => ids.map((id) => categoryName(state, String(id))).join(", ");
+  return { added: names(p.added), removed: names(p.removed) };
+}
+
 function what(state: State, event: ReplayEvent): string {
   if (event.type === "field_changed") {
     const field = String(event.payload.field);
+    const delta = categoryDelta(state, event.payload);
+    if (delta) {
+      const parts = [delta.added && `+ ${delta.added}`, delta.removed && `− ${delta.removed}`].filter(Boolean);
+      return `${fieldLabel(field)}: ${parts.join(", ")}`;
+    }
     const from = describeValue(state, field, event.payload.old);
     const to = describeValue(state, field, event.payload.value);
     return `${fieldLabel(field)}: ${from} → ${to}`;
@@ -250,11 +262,17 @@ export function details(state: State, event: ServerEvent, linked = false): Detai
   const p = event.payload;
   if (event.type === "field_changed") {
     const field = String(p.field);
-    lines.push(
-      { label: "Field", value: fieldLabel(field) },
-      { label: "From", value: describeValue(state, field, p.old) },
-      { label: "To", value: describeValue(state, field, p.value) },
-    );
+    const delta = categoryDelta(state, p);
+    lines.push({ label: "Field", value: fieldLabel(field) });
+    if (delta) {
+      if (delta.added) lines.push({ label: "Added", value: delta.added });
+      if (delta.removed) lines.push({ label: "Removed", value: delta.removed });
+    } else {
+      lines.push(
+        { label: "From", value: describeValue(state, field, p.old) },
+        { label: "To", value: describeValue(state, field, p.value) },
+      );
+    }
   } else {
     for (const [key, value] of Object.entries(p)) {
       if (key === "unit" && event.type === "weighed") continue;

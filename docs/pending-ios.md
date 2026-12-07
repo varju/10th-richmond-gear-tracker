@@ -47,6 +47,8 @@ What the app does differently.
 - A check-out after an event ended no longer moves its end date out onto days where it clashes with another event,
   including one it already clashed with.
 - The **Audit log** loads again when the device comes back online or a sync succeeds, instead of staying on its error.
+- Changing an item's categories records which were added and removed, so a category another phone added or removed
+  meanwhile stays.
 
 ## Chores
 

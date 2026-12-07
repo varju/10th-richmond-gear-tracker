@@ -1,0 +1,40 @@
+{
+  "name": "a category change applies to an old item's single category_id, without duplicating it",
+  "events": [
+    {
+      "id": "01000000000000000000000001",
+      "entity_type": "item",
+      "entity_id": "stove",
+      "type": "created",
+      "actor_id": "alice",
+      "device_id": "a",
+      "device_seq": 1,
+      "effective_at": 2000,
+      "payload": { "name": "Stove", "category_id": "a" }
+    },
+    {
+      "id": "01000000000000000000000002",
+      "entity_type": "item",
+      "entity_id": "stove",
+      "type": "field_changed",
+      "actor_id": "alice",
+      "device_id": "a",
+      "device_seq": 2,
+      "effective_at": 3000,
+      "payload": { "field": "category_ids", "value": ["a", "b"], "old": ["a"], "added": ["a", "b"], "removed": [] }
+    }
+  ],
+  "state": {
+    "item": {
+      "stove": {
+        "name": "Stove",
+        "category_id": "a",
+        "category_ids": ["a", "b"],
+        "added_at": 2000,
+        "modified_at": 3000,
+        "status": "in",
+        "holder_id": null
+      }
+    }
+  }
+}

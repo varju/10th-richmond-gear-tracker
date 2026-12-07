@@ -38,7 +38,24 @@ test("a category change names the categories (FR-SET-07)", async () => {
   const tent = await act.createItem(store, { name: "Tent" });
   await act.updateItem(store, tent, { category_ids: [tents, shelter] });
 
-  expect(rowsFor(tent)).toEqual(["Categories: — → Shelter, Tents", "Created"]);
+  expect(rowsFor(tent)).toEqual(["Categories: + Shelter, Tents", "Created"]);
+
+  await act.updateItem(store, tent, { category_ids: [shelter] }, [shelter, tents]);
+  expect(rowsFor(tent)[0]).toBe("Categories: − Tents");
+});
+
+test("a category change's detail lists what was added and removed", async () => {
+  const tents = await act.createCategory(store, "Tents");
+  const shelter = await act.createCategory(store, "Shelter");
+  const e = serverEvent({
+    type: "field_changed",
+    payload: { field: "category_ids", value: [tents], old: [shelter], added: [tents], removed: [shelter] },
+  });
+  expect(details(store.state, e).slice(0, 3)).toEqual([
+    { label: "Field", value: "Categories" },
+    { label: "Added", value: "Tents" },
+    { label: "Removed", value: "Shelter" },
+  ]);
 });
 
 test("values read as a person would", async () => {

@@ -1023,3 +1023,13 @@ test("going back to single, the unit's own date wins over the generic's (FR-INV-
   await act.makeSingle(store, tents);
   expect(inv.item(store.state, u1)?.purchase_date).toBe("2023-06-02");
 });
+
+test("categoriesOf lists categories by name, whatever order the item stores them (FR-SET-07)", async () => {
+  const a = await act.createCategory(store, "Alpha");
+  const b = await act.createCategory(store, "Bravo");
+  const id = await act.createItem(store, { name: "Stove", category_ids: [b] });
+  await act.updateItem(store, id, { category_ids: [a, b] });
+
+  expect(inv.item(store.state, id)?.category_ids).toEqual([b, a]);
+  expect(inv.categoriesOf(store.state, inv.item(store.state, id)!)).toEqual([a, b]);
+});

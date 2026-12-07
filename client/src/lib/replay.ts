@@ -306,6 +306,25 @@ export function replayOrder(a: ReplayEvent, b: ReplayEvent): number {
   return a.device_seq - b.device_seq;
 }
 
+/** An item's category change that names what was added and removed, not only the whole list (FR-SET-07). */
+const categoryEdit = (event: ReplayEvent): boolean =>
+  event.entity_type === "item" &&
+  event.payload.field === "category_ids" &&
+  Array.isArray(event.payload.added) &&
+  Array.isArray(event.payload.removed);
+
+/** The item's categories with one edit applied, so another device's edit meanwhile stands. Mirrors replay.py. */
+function withCategoryEdit(entity: Fields, p: Record<string, unknown>): string[] {
+  const base =
+    entity.category_ids !== undefined
+      ? (entity.category_ids as string[] | null) ?? []
+      : entity.category_id
+        ? [entity.category_id as string]
+        : [];
+  const removed = new Set(p.removed as string[]);
+  return [...new Set([...base.filter((id) => !removed.has(id)), ...(p.added as string[])])];
+}
+
 /**
  * Build state, from scratch or on top of a snapshot. Input order does not
  * matter; replay order does. The base is not changed.
@@ -351,7 +370,7 @@ export function apply(entity: Fields, event: ReplayEvent): void {
       break;
     case "field_changed":
       // Modified means the entity's own fields (FR-INV-03). Movements and notes do not count.
-      entity[p.field as string] = p.value;
+      entity[p.field as string] = categoryEdit(event) ? withCategoryEdit(entity, p) : p.value;
       entity.modified_at = event.effective_at;
       // A home is a location or a person, last write wins (FR-INV-59).
       if (event.entity_type === "item" && p.value != null) {

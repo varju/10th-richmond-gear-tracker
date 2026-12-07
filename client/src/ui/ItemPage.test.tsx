@@ -1,11 +1,11 @@
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act as reactAct, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import * as act from "../lib/actions";
 import type { ServerEvent } from "../lib/api";
 import { DAY_MS } from "../lib/clock";
-import { currentCode, generics, item, nameOf, unitsOf } from "../lib/inventory";
+import { categoriesOf, currentCode, generics, item, nameOf, unitsOf } from "../lib/inventory";
 import * as mv from "../lib/movement";
 import * as notes from "../lib/notes";
 import { checkOutUnplanned } from "../lib/unplannedTestKit";
@@ -387,9 +387,27 @@ test("ticking two categories on the edit form records both and the page shows th
 
   const categoryEvents = () =>
     store.pending.filter((e) => e.type === "field_changed" && e.payload.field === "category_ids").map((e) => e.payload);
-  await waitFor(() => expect(categoryEvents()).toEqual([{ field: "category_ids", value: [camp, cold], old: [] }]));
+  await waitFor(() =>
+    expect(categoryEvents()).toEqual([
+      { field: "category_ids", value: [camp, cold], old: [], added: [camp, cold], removed: [] },
+    ]),
+  );
   expect(await screen.findByText("Categories")).toBeInTheDocument();
   expect(screen.getByText("Camp kitchen, Cold weather")).toBeInTheDocument();
+});
+
+test("a category another phone added while the edit form was open stays (FR-SET-07)", async () => {
+  const camp = await act.createCategory(store, "Camp kitchen");
+  const cold = await act.createCategory(store, "Cold weather");
+  renderInShell(<ItemPage store={store} id={tent} />);
+  await user.click(screen.getByRole("button", { name: "Edit" }));
+  await user.click(screen.getByText(/^Categories ·/));
+  await reactAct(() => act.updateItem(store, tent, { category_ids: [cold] }));
+  await user.click(screen.getByLabelText("Camp kitchen"));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+
+  await waitFor(() => expect(categoriesOf(store.state, item(store.state, tent)!)).toEqual([camp, cold]));
+  expect(await screen.findByText("Camp kitchen, Cold weather")).toBeInTheDocument();
 });
 
 test("cancelling an edit with changes asks; Save keeps them", async () => {

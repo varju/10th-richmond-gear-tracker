@@ -51,6 +51,14 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
+### CSV import overwrites another phone's categories
+
+Bug. An import writes each item's `category_ids` as a whole list, so it undoes a category change a phone made offline.
+
+**Considered:** write `added` and `removed` as `update_item` does.
+
+Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
+
 ### An assistant's token can push through sync
 
 Bug. `push` never refuses a principal whose device ID starts with `mcp-`. An assistant's token can push events, and its
@@ -106,15 +114,6 @@ print job reports an error. A synchronous refusal also has no explicit path to s
 
 Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
 [error UI](../client/src/ui/Users.tsx).
-
-### Item edits overwrite another phone's categories
-
-Bug. Changing categories on **Edit item** sends the whole list as the form saw it. A category another phone added or
-removed meanwhile is undone.
-
-**Considered:** send which categories were added and removed.
-
-Code: [`EditItem`](../client/src/ui/ItemPage.tsx), [`updateItem`](../client/src/lib/actions.ts).
 
 ### Turn unused units into a counted stack
 

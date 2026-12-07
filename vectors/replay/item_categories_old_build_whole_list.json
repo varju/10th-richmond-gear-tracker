@@ -1,0 +1,50 @@
+{
+  "name": "a whole-list category change from an older app build still replaces the list",
+  "events": [
+    {
+      "id": "01000000000000000000000001",
+      "entity_type": "item",
+      "entity_id": "stove",
+      "type": "created",
+      "actor_id": "alice",
+      "device_id": "a",
+      "device_seq": 1,
+      "effective_at": 2000,
+      "payload": { "name": "Stove", "category_ids": ["a"] }
+    },
+    {
+      "id": "01000000000000000000000002",
+      "entity_type": "item",
+      "entity_id": "stove",
+      "type": "field_changed",
+      "actor_id": "alice",
+      "device_id": "x",
+      "device_seq": 1,
+      "effective_at": 3000,
+      "payload": { "field": "category_ids", "value": ["a", "b"], "old": ["a"], "added": ["b"], "removed": [] }
+    },
+    {
+      "id": "01000000000000000000000003",
+      "entity_type": "item",
+      "entity_id": "stove",
+      "type": "field_changed",
+      "actor_id": "alice",
+      "device_id": "old",
+      "device_seq": 1,
+      "effective_at": 4000,
+      "payload": { "field": "category_ids", "value": ["c"], "old": ["a", "b"] }
+    }
+  ],
+  "state": {
+    "item": {
+      "stove": {
+        "name": "Stove",
+        "category_ids": ["c"],
+        "added_at": 2000,
+        "modified_at": 4000,
+        "status": "in",
+        "holder_id": null
+      }
+    }
+  }
+}

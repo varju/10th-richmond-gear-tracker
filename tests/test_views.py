@@ -7,6 +7,7 @@ from __future__ import annotations
 from gear_tracker import views
 from gear_tracker.views import (
     DAY_MS,
+    categories_of,
     category_items,
     codes_for,
     current_code,
@@ -541,3 +542,19 @@ def test_gear_kept_by_a_person_is_not_what_is_out():
         "item": {"pole": {"id": "pole", "name": "Flagpole", "home_user_id": "sam", "status": "in"}},
     }
     assert views.what_is_out(state, 10**13)["total"] == 0
+
+
+def test_categories_of_lists_by_name_whatever_the_stored_order():
+    state = {
+        "item": {"stove": {"name": "Stove", "category_ids": ["b", "a"]}},
+        "category": {"a": {"name": "Alpha"}, "b": {"name": "Bravo"}},
+    }
+    assert categories_of(state, state["item"]["stove"]) == ["a", "b"]
+
+
+def test_categories_of_sorts_names_without_regard_to_case():
+    state = {
+        "item": {"stove": {"name": "Stove", "category_ids": ["a", "b"]}},
+        "category": {"a": {"name": "alpha"}, "b": {"name": "Bravo"}},
+    }
+    assert categories_of(state, state["item"]["stove"]) == ["a", "b"]

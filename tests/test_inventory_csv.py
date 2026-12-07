@@ -102,7 +102,7 @@ def test_export_joins_several_category_names_with_a_semicolon(db):
     state = seeded(db)
     by_id = rows_by_id(inventory_csv.export(state))
 
-    assert by_id["trailer"]["category"] == "Tents; Tarps"
+    assert by_id["trailer"]["category"] == "Tarps; Tents"
 
 
 def test_code_status_and_holder(db):

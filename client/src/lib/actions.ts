@@ -97,26 +97,17 @@ export function editedFields(original: ItemInput, values: ItemInput): Partial<It
 
 /**
  * One field_changed per field that actually differs, with the old value kept
- * (FR-USR-05). `oldOverrides` stands in for a field's raw stored value when a
- * caller needs the old value read a different way, e.g. through a fallback
- * (FR-SET-07).
+ * (FR-USR-05).
  *
  * Refuses an id that does not exist: without this, a caller that skips its own
  * check (an item, location or category already gone) would write a
  * field_changed against nothing, and replay would materialise a phantom entity.
  */
-async function changed(
-  store: Store,
-  entity_type: string,
-  id: string,
-  patch: Record<string, unknown>,
-  oldOverrides: Record<string, unknown> = {},
-) {
+async function changed(store: Store, entity_type: string, id: string, patch: Record<string, unknown>) {
   const existing = store.state[entity_type]?.[id];
   if (!existing) throw new Error(`no such ${entity_type}`);
-  const before = { ...existing, ...oldOverrides };
   for (const [field, value] of Object.entries(patch)) {
-    const old = before[field] ?? null;
+    const old = existing[field] ?? null;
     if (sameArray(value, old) || sameWeight(value, old) || (value ?? null) === old) continue;
     await store.record({
       entity_type,
@@ -161,18 +152,48 @@ export const createItem = (store: Store, input: ItemInput) =>
   created(store, "item", clean(withCategoryIds(store, withWeights(input, "single"))));
 
 /**
- * The old value for category_ids is read through the fallback (FR-SET-07): an
- * item that only ever had category_id must not look "changed" by a patch that
- * leaves its resolved categories the same.
+ * `opened` is the item's categories when the form opened. Only the categories added and
+ * removed since then are recorded, so another device's change meanwhile stands (FR-SET-07).
+ * Without it, the change is measured against the item's categories now.
  */
-export async function updateItem(store: Store, id: string, patch: Partial<ItemInput>): Promise<void> {
-  const prepared = withCategoryIds(store, patch);
-  const overrides: Record<string, unknown> = {};
-  if (prepared.category_ids !== undefined) {
-    const current = item(store.state, id);
-    overrides.category_ids = current ? categoriesOf(store.state, current) : [];
-  }
-  await changed(store, "item", id, clean(prepared), overrides);
+export async function updateItem(
+  store: Store,
+  id: string,
+  patch: Partial<ItemInput>,
+  opened?: string[],
+): Promise<void> {
+  const { category_ids, ...rest } = patch;
+  await changed(store, "item", id, clean(rest));
+  if (category_ids !== undefined) await changeCategories(store, id, category_ids, opened);
+}
+
+/**
+ * One field_changed with the categories added and removed, which replay applies to the list
+ * as it then stands. `value` is the whole list, for app builds older than `added` and `removed`.
+ */
+async function changeCategories(store: Store, id: string, ids: string[], opened?: string[]): Promise<void> {
+  const it = item(store.state, id);
+  const old = it ? categoriesOf(store.state, it) : [];
+  const was = opened ?? old;
+  const added = normaliseCategoryIds(
+    store,
+    ids.filter((c) => !was.includes(c) && !old.includes(c)),
+  );
+  const removed = was.filter((c) => !ids.includes(c) && old.includes(c));
+  if (!added.length && !removed.length) return;
+  await store.record({
+    entity_type: "item",
+    entity_id: id,
+    type: "field_changed",
+    actor_id: actor(store),
+    payload: {
+      field: "category_ids",
+      value: normaliseCategoryIds(store, [...old.filter((c) => !removed.includes(c)), ...added]),
+      old,
+      added,
+      removed,
+    },
+  });
 }
 
 /** One thing the group owns several of. No code, no movements; its units carry both (FR-INV-21). */

@@ -78,3 +78,47 @@ test("editedFields keeps only what the person changed, comparing lists, weights 
     { category_ids: ["a"], capacity: { value: 20, unit: "lb" } },
   );
 });
+
+const categoryEvents = () =>
+  store.pending.filter((e) => e.type === "field_changed" && e.payload.field === "category_ids");
+
+test("a category change records what was added and removed since the form opened, so another phone's change meanwhile stands (FR-SET-07)", async () => {
+  const a = await act.createCategory(store, "Alpha");
+  const b = await act.createCategory(store, "Bravo");
+  const c = await act.createCategory(store, "Charlie");
+  const id = await act.createItem(store, { name: "Stove", category_ids: [a] });
+  await act.updateItem(store, id, { category_ids: [a, b] });
+  await act.updateItem(store, id, { category_ids: [a, c] }, [a]);
+
+  expect(inv.categoriesOf(store.state, inv.item(store.state, id)!)).toEqual([a, b, c]);
+  expect(categoryEvents().at(-1)?.payload).toEqual({
+    field: "category_ids",
+    value: [a, b, c],
+    old: [a, b],
+    added: [c],
+    removed: [],
+  });
+});
+
+test("an addition and a removal in one save are one event", async () => {
+  const a = await act.createCategory(store, "Alpha");
+  const b = await act.createCategory(store, "Bravo");
+  const id = await act.createItem(store, { name: "Stove", category_ids: [a] });
+  await act.updateItem(store, id, { category_ids: [b] }, [a]);
+
+  expect(categoryEvents().map((e) => e.payload)).toEqual([
+    { field: "category_ids", value: [b], old: [a], added: [b], removed: [a] },
+  ]);
+  expect(inv.categoriesOf(store.state, inv.item(store.state, id)!)).toEqual([b]);
+});
+
+test("removing a category another phone already removed records nothing", async () => {
+  const a = await act.createCategory(store, "Alpha");
+  const b = await act.createCategory(store, "Bravo");
+  const id = await act.createItem(store, { name: "Stove", category_ids: [a, b] });
+  await act.updateItem(store, id, { category_ids: [b] });
+  const before = store.pending.length;
+  await act.updateItem(store, id, { category_ids: [b] }, [a, b]);
+
+  expect(store.pending.length).toBe(before);
+});

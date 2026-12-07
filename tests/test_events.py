@@ -712,3 +712,15 @@ def test_a_server_event_rolls_back_with_its_callers_transaction(db):
     db.execute("ROLLBACK")
     assert get(db, gone.id) is None
     assert append_server(db, new_ulid(), "location", new_ulid(), "created", {"name": "Hut"}).device_seq == 1
+
+
+def test_an_items_category_change_names_what_was_added_and_removed():
+    edit = {"field": "category_ids", "value": ["b"], "old": ["a"]}
+    validate(incoming(payload=edit))
+    validate(incoming(payload={**edit, "added": ["b"], "removed": ["a"]}))
+    with pytest.raises(Rejected, match="added and removed go together"):
+        validate(incoming(payload={**edit, "added": ["b"]}))
+    with pytest.raises(Rejected, match="added must be a list of category ids"):
+        validate(incoming(payload={**edit, "added": "b", "removed": []}))
+    with pytest.raises(Rejected, match="adds or removes something"):
+        validate(incoming(payload={**edit, "added": [], "removed": []}))

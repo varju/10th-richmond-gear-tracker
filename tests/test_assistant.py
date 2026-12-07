@@ -830,8 +830,25 @@ def test_changing_to_a_new_set_of_categories_records_one_change(db_path, tools):
     changed = assistant.update_item(tools["tents"], assistant.ItemFields(category_ids=[tools["tents_cat"], tarps_cat]))
 
     assert changed["changed"] == ["category_ids"]
-    # Sorted by category name, so two devices land on the same stored order.
-    assert entity(db_path, "item", tools["tents"])["category_ids"] == [tarps_cat, tools["tents_cat"]]
+    # Stored in the order replay applied them; read by category name.
+    assert entity(db_path, "item", tools["tents"])["category_ids"] == [tools["tents_cat"], tarps_cat]
+    assert assistant.get_item(tools["tents"])["categories"] == ["Tarps", "Tents"]
+
+
+def test_a_category_change_records_what_was_added_and_removed(db_path, tools):
+    with open_db(db_path) as conn:
+        tarps_cat = _new(conn, "category", {"name": "Tarps"})
+
+    assistant.update_item(tools["tents"], assistant.ItemFields(category_ids=[tarps_cat]))
+
+    payload = json.loads([e["payload"] for e in logged(db_path) if e["type"] == "field_changed"][-1])
+    assert payload == {
+        "field": "category_ids",
+        "value": [tarps_cat],
+        "old": [tools["tents_cat"]],
+        "added": [tarps_cat],
+        "removed": [tools["tents_cat"]],
+    }
 
 
 def test_list_categories_counts_an_item_under_each_of_its_categories(db_path, tools):

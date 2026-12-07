@@ -484,8 +484,13 @@ they keep, and the item reads "Kept by Sam (inactive)".
 use can be deleted (FR-SET-12): no item event is written, because readers drop deleted category ids. Each item carries
 `category_ids`, a list, on a single item or on a generic; a unit carries none and reads its generic's, so re-filing a
 generic re-files its units. An item from before September 2026 may still carry the old, single `category_id`, and
-readers treat it as a list of one. The phone list groups by category, uncategorised last; the desk table gets a sortable
-column instead, because a table already sorts.
+readers treat it as a list of one. A change records the categories added and removed (`added`, `removed` on the
+`field_changed`), and replay applies only those, so two phones changing one item's categories offline both land; `value`
+still carries the whole list for older app builds. An older build replays the event by its `value`, so after concurrent
+offline edits it shows the last sender's list until it gets a fresh copy, and an older build that edits categories after
+a concurrent change still sends a whole list built from its stale view; the fix holds fully once old builds are gone.
+The phone list groups by category, uncategorised last; the desk table gets a sortable column instead, because a table
+already sorts.
 
 **CSV export and import** (FR-RPT-03, FR-SET-11) are one module, `inventory_csv.py`, reached from Settings and from
 `gear-admin export` and `gear-admin import`. The export is derived state, one row per live item, home and category by

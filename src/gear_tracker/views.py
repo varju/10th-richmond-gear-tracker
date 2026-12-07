@@ -858,7 +858,8 @@ def locations(state: State) -> list[Fields]:
 
 def categories(state: State) -> list[Fields]:
     return sorted(
-        (cat for cat in table(state, "category") if not cat.get("deleted")), key=lambda x: x.get("name") or ""
+        (cat for cat in table(state, "category") if not cat.get("deleted")),
+        key=lambda x: (x.get("name") or "").casefold(),
     )
 
 
@@ -883,11 +884,11 @@ def categories_of(state: State, it: Fields) -> list[str]:
 
     `category_ids` wins when present, even empty; a bare `category_id` from before September
     2026 reads as a list of one. Either way, an id that no longer names a live category is
-    dropped.
+    dropped. Listed by category name.
     """
     source = (item(state, it["parent_id"]) if it.get("parent_id") else it) or {}
-    live = {cat["id"] for cat in categories(state)}
-    return [cid for cid in _raw_category_ids(source) if cid in live]
+    own = set(_raw_category_ids(source))
+    return [cat["id"] for cat in categories(state) if cat["id"] in own]
 
 
 def purchase_of(state: State, it: Fields) -> tuple[str | None, str | None]:

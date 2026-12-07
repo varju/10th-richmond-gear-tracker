@@ -1267,7 +1267,7 @@ function EditItem({
         if (nickname.trim() !== originalNickname.trim()) unitEdits.nickname = nickname.trim() || null;
         if (Object.keys(unitEdits).length) await updateUnit(store, id, unitEdits);
       }
-      await updateItem(store, id, unit ? withoutName(edits) : edits);
+      await updateItem(store, id, unit ? withoutName(edits) : edits, original.category_ids);
       if (asPool) target = await makePool(store, id, qty);
       else if (several) {
         const genericId = await makeGeneric(store, id, firstNumber);
