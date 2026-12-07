@@ -957,6 +957,25 @@ test("a pool line that said None in offers the count again when stock comes back
   await waitFor(() => expect(inv.item(store.state, bowls)?.pool_in).toBe(0));
 });
 
+test("after a partial check-out the pool line offers what is still needed, not the typed count", async () => {
+  const bowls = await act.createPool(store, { name: "Bowls" }, 10);
+  const camp = await res.createReservation(store, {
+    event: "Cub camp",
+    starts: "2026-11-01",
+    ends: "2026-11-02",
+    items: [],
+    generics: [{ item_id: bowls, quantity: 6 }],
+  });
+  navigate(`/events/${camp}`);
+  renderInShell(<ReservationPage store={store} id={camp} />, () => T0);
+
+  const count = screen.getByLabelText("How many Bowls to check out");
+  await user.clear(count);
+  await user.type(count, "2");
+  await user.click(screen.getByRole("button", { name: "Check out Bowls" }));
+  await waitFor(() => expect(screen.getByLabelText("How many Bowls to check out")).toHaveValue(4));
+});
+
 test("a pool line says None in when none are in (FR-OUT-55)", async () => {
   const bowls = await act.createPool(store, { name: "Bowls" }, 3);
   await mv.checkOutPool(store, bowls, { count: 3 });

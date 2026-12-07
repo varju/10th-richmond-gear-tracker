@@ -63,6 +63,7 @@ function PoolCheckout({ store, r, itemId, max }: { store: Store; r: Reservation;
     setError(null);
     try {
       await checkOutPoolLine(store, r, itemId, n);
+      setTyped(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not record it");
     } finally {
@@ -82,6 +83,7 @@ function PoolCheckout({ store, r, itemId, max }: { store: Store; r: Reservation;
         style={{ width: "4em" }}
         aria-label={`How many ${nameOf(store.state, itemId)} to check out`}
         value={count}
+        disabled={busy}
         onChange={(e) => {
           setTyped(e.target.value);
           setError(null);

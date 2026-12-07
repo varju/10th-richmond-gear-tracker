@@ -57,6 +57,7 @@ What the app does differently.
   until it ends, and **Events** marks it.
 - **Settings** > **Backups** opens the folder the last off-site copy went to, when the host gives a link.
 - An event's stack line no longer shows 0 for a moment when stock comes back in.
+- An event's stack count goes back to what is still needed after a check-out.
 
 ## Chores
 

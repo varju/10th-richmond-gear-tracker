@@ -48,16 +48,6 @@ uploads such as `01M1M5SNMMJSKCGN1FDSN4QVPT.jpg` stay in both.
 
 Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
 
-### A typed stack count outlives its use
-
-Bug. On an event's page, a count typed into a stack line stays after it is used or stock changes. After a partial
-check-out the box still offers the typed number, so a second tap packs more than the line needs. After stock runs out
-and comes back, it offers a number no longer in, and **Check out** fails with an overdraw error.
-
-**Decided:** clear the typed count after a check-out succeeds, and show at most min(still needed, in).
-
-Code: [`PoolCheckout`](../client/src/ui/ReservationPage.tsx).
-
 ### A photo can be uploaded onto a deleted or merged item
 
 Bug. `photos.already` refuses a deleted repair ticket but accepts an item that is deleted or merged away. A phone that
