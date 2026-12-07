@@ -2972,8 +2972,9 @@ def refresh_calendar_feeds() -> dict[str, Any]:
 
 
 def get_backups() -> dict[str, Any]:
-    """When the last off-site backup copy landed and where, whether it is overdue, who is mailed when copies stop, and
-    after how many hours (FR-SET-15 to FR-SET-17). Admins only."""
+    """When the last off-site backup copy landed, where, and a link to that folder when the host gave one; whether
+    it is overdue, who is mailed when copies stop, and after how many hours (FR-SET-15 to FR-SET-17, FR-SET-21).
+    Admins only."""
     with _open() as (conn, who):
         accounts._require_admin(who)
         return {"backups": offsite.describe(conn)}

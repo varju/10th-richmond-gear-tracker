@@ -147,6 +147,7 @@ export interface Pull {
 export interface Backups {
   sent_at: number | null;
   destination: string;
+  destination_url: string | null;
   stale_hours: number;
   overdue: boolean;
   recipients: { id: string; name: string }[];

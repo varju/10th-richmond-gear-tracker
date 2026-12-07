@@ -1,5 +1,6 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type Api, ApiError, type Backups, Offline } from "../lib/api";
+import { isHttpsLink } from "../lib/install";
 import { activeUsers } from "../lib/inventory";
 import type { Store } from "../lib/store";
 import { localMinute } from "../lib/time";
@@ -18,7 +19,7 @@ function describe(e: unknown): string {
 }
 
 /**
- * When the host last copied the backups off-site, and where (FR-SET-15), and which Admins are mailed
+ * When the host last copied the backups off-site, and where, linked when the host gave a link (FR-SET-15, FR-SET-21), and which Admins are mailed
  * when copies stop, after how many hours (FR-SET-16, FR-SET-17). The host reports each copy from the
  * command line; nothing here records one. Online only: it reads from the server.
  */
@@ -104,7 +105,14 @@ export function SettingsBackups({ store, api }: Props) {
         <p>None reported yet. Nothing is mailed until the host reports its first copy.</p>
       ) : (
         <p>
-          {localMinute(backups.sent_at)} to {backups.destination}
+          {localMinute(backups.sent_at)} to{" "}
+          {backups.destination_url && isHttpsLink(backups.destination_url) ? (
+            <a href={backups.destination_url} target="_blank" rel="noopener noreferrer">
+              {backups.destination}
+            </a>
+          ) : (
+            backups.destination
+          )}
         </p>
       )}
       {backups?.overdue && <p className="error">None in the last {backups.stale_hours} hours.</p>}

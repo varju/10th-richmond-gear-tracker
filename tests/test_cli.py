@@ -322,6 +322,24 @@ def test_backup_sent_records_the_copy(tmp_path, monkeypatch, capsys):
     assert out.strip() == "recorded an off-site copy to offsite:gear-tracker"
     with open_db(db) as conn:
         assert offsite.describe(conn)["destination"] == "offsite:gear-tracker"
+        assert offsite.describe(conn)["destination_url"] is None
+
+
+def test_backup_sent_records_a_folder_link(tmp_path, monkeypatch, capsys):
+    db = with_admin(tmp_path, monkeypatch, capsys)
+    args = ("backup-sent", "--to", "offsite:gear-tracker", "--link", "https://drive.example.org/f/abc")
+    code, _, _ = run(monkeypatch, capsys, "--db", str(db), *args)
+    assert code == 0
+    with open_db(db) as conn:
+        assert offsite.describe(conn)["destination_url"] == "https://drive.example.org/f/abc"
+
+
+def test_backup_sent_refuses_a_link_that_is_not_https(tmp_path, monkeypatch, capsys):
+    db = with_admin(tmp_path, monkeypatch, capsys)
+    args = ("backup-sent", "--to", "offsite:gear-tracker", "--link", "http://drive.example.org/f")
+    code, _, err = run(monkeypatch, capsys, "--db", str(db), *args)
+    assert code == 1
+    assert err.startswith("error: ")
 
 
 def test_backup_sent_refuses_a_blank_destination(tmp_path, monkeypatch, capsys):

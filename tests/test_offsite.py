@@ -91,6 +91,7 @@ def test_nothing_is_reported_on_a_fresh_database(db_path):
         assert offsite.describe(conn) == {
             "sent_at": None,
             "destination": "",
+            "destination_url": None,
             "stale_hours": 36,
             "overdue": False,
             "recipients": [],
@@ -102,6 +103,42 @@ def test_a_report_records_when_and_where(db_path):
         done = offsite.record_sent(conn, "  offsite:gear\n tracker ", now=T0)
     assert done["sent_at"] == T0
     assert done["destination"] == "offsite:gear tracker"
+
+
+def test_a_report_keeps_a_folder_link(db_path):
+    with open_db(db_path) as conn:
+        done = offsite.record_sent(conn, "offsite:gear-tracker", link=" https://drive.example.org/f/abc ", now=T0)
+        assert done["destination_url"] == "https://drive.example.org/f/abc"
+        assert offsite.describe(conn)["destination_url"] == "https://drive.example.org/f/abc"
+
+
+def test_a_blank_link_is_no_link(db_path):
+    with open_db(db_path) as conn:
+        assert offsite.record_sent(conn, "offsite:gear-tracker", link="  ", now=T0)["destination_url"] is None
+
+
+def test_a_report_without_a_link_clears_the_last_one(db_path):
+    with open_db(db_path) as conn:
+        offsite.record_sent(conn, "offsite:gear-tracker", link="https://drive.example.org/f/abc", now=T0)
+        offsite.record_sent(conn, "offsite:gear-tracker", now=T0 + H)
+        assert offsite.describe(conn)["destination_url"] is None
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "http://drive.example.org/f",
+        "drive.example.org/f",
+        "https://drive.example.org/a b",
+        "https://drive.example.org/" + "x" * 2000,
+    ],
+)
+def test_a_report_refuses_a_bad_link(db_path, link):
+    with open_db(db_path) as conn:
+        with pytest.raises(BadRequest):
+            offsite.record_sent(conn, "offsite:gear-tracker", link=link, now=T0)
+        assert offsite.describe(conn)["sent_at"] is None
+        assert offsite.describe(conn)["destination_url"] is None
 
 
 @pytest.mark.parametrize("destination", ["  ", "x" * 201])
@@ -269,6 +306,14 @@ def test_an_admin_reads_and_sets_backups(db_path, client):
     assert [r["name"] for r in put.json()["backups"]["recipients"]] == ["Alex"]
     assert put.json()["backups"]["stale_hours"] == 48
     assert client.get("/backups", headers=headers).json()["backups"] == put.json()["backups"]
+
+
+def test_get_backups_route_returns_the_folder_link(db_path, client):
+    ids = _setup(db_path)
+    with open_db(db_path) as conn:
+        offsite.record_sent(conn, "offsite:gear-tracker", link="https://drive.example.org/f/abc")
+    body = client.get("/backups", headers=_as("admin", ids["alex"])).json()["backups"]
+    assert body["destination_url"] == "https://drive.example.org/f/abc"
 
 
 @pytest.mark.parametrize("hours", [0, 721, "48"])

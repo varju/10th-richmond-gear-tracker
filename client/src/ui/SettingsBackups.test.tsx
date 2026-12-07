@@ -46,7 +46,14 @@ beforeEach(async () => {
   calls = [];
   puts = [];
   down = false;
-  backups = { sent_at: T0, destination: "offsite:gear-tracker", stale_hours: 36, overdue: false, recipients: [] };
+  backups = {
+    sent_at: T0,
+    destination: "offsite:gear-tracker",
+    destination_url: null,
+    stale_hours: 36,
+    overdue: false,
+    recipients: [],
+  };
   store = await openStore();
   const events = people.map(
     ([id, role, active], i): ServerEvent => ({
@@ -74,6 +81,28 @@ const mount = () => render(<SettingsBackups store={store} api={createApi({ fetch
 test("shows the last copy and where it went", async () => {
   mount();
   expect(await screen.findByText(/offsite:gear-tracker/)).toBeInTheDocument();
+});
+
+test("links where it went when the host gave a link (FR-SET-21)", async () => {
+  backups = { ...backups, destination_url: "https://drive.example.org/f/abc" };
+  mount();
+  const link = await screen.findByRole("link", { name: "offsite:gear-tracker" });
+  expect(link).toHaveAttribute("href", "https://drive.example.org/f/abc");
+  expect(link).toHaveAttribute("target", "_blank");
+  expect(link).toHaveAttribute("rel", "noopener noreferrer");
+});
+
+test("shows where it went as text without a link", async () => {
+  mount();
+  await screen.findByText(/offsite:gear-tracker/);
+  expect(screen.queryByRole("link", { name: "offsite:gear-tracker" })).toBeNull();
+});
+
+test("shows a link that is not https as text", async () => {
+  backups = { ...backups, destination_url: "javascript:alert(1)" };
+  mount();
+  await screen.findByText(/offsite:gear-tracker/);
+  expect(screen.queryByRole("link", { name: "offsite:gear-tracker" })).toBeNull();
 });
 
 test("says when none has been reported", async () => {

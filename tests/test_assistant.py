@@ -29,7 +29,7 @@ from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import TextContent
 
-from gear_tracker import accounts, assistant, derived, events, localtime, notify, views
+from gear_tracker import accounts, assistant, derived, events, localtime, notify, offsite, views
 from gear_tracker.app import create_app
 from gear_tracker.db import connect, open_db
 from gear_tracker.errors import ApiError, BadRequest, Conflict, Forbidden, NotFound, Unavailable
@@ -151,6 +151,12 @@ def test_an_admin_reads_and_sets_backup_alerts(admin_tools, admin_id):
     assert [r["id"] for r in done["recipients"]] == [admin_id]
     with pytest.raises(BadRequest, match="say what to change"):
         assistant.set_backups()
+
+
+def test_get_backups_returns_the_folder_link(admin_tools, db_path):
+    with open_db(db_path) as conn:
+        offsite.record_sent(conn, "offsite:gear-tracker", link="https://drive.example.org/f/abc")
+    assert assistant.get_backups()["backups"]["destination_url"] == "https://drive.example.org/f/abc"
 
 
 # --- the token ------------------------------------------------------------------------------

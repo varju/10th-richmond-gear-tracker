@@ -306,6 +306,8 @@ Set it up once: install rclone on the host and run `rclone config` to add a remo
 set -eu
 : "${GEAR_DATA:?}"
 REMOTE=offsite:gear-tracker
+# The folder's web link, so the Backups screen opens it. Blank for none. A bad link fails the report, so no copy is recorded.
+LINK=
 
 # Tonight's gear-backup must have worked, or there is nothing new to report.
 [ -n "$(find "$GEAR_DATA/backups" -name 'gear-*.db.gz' -mtime -1)" ] || { echo "no backup from the last day" >&2; exit 1; }
@@ -320,7 +322,7 @@ rclone delete --min-age 365d "$REMOTE/monthly"
 # Photos are never replaced or deleted, so copy, never sync.
 rclone copy "$GEAR_DATA/photos" "$REMOTE/photos"
 
-docker exec gear-tracker gear-admin --db /data/gear.db backup-sent --to "$REMOTE"
+docker exec gear-tracker gear-admin --db /data/gear.db backup-sent --to "$REMOTE" ${LINK:+--link "$LINK"}
 ```
 
 Half an hour after `gear-backup`:

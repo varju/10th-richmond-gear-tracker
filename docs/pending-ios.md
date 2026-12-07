@@ -54,6 +54,7 @@ What the app does differently.
 - A category name with a semicolon is refused when added or renamed.
 - An event that alone asks for more of something than we have, such as after a unit is retired, says so on its page
   until it ends, and **Events** marks it.
+- **Settings** > **Backups** opens the folder the last off-site copy went to, when the host gives a link.
 
 ## Chores
 
@@ -66,3 +67,4 @@ What the app does differently.
 - Sync drops a reply another tab overtook, and trims from the stored records, for the web's second tab.
 - The Quartermaster guide says how to use **Settings** > **Backups**.
 - An event's stack line no longer shows 0 for a moment when stock comes back in.
+- The Quartermaster guide says **Backups** opens the backup folder when the host gives a link.

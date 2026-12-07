@@ -65,6 +65,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sent = sub.add_parser("backup-sent", help="record that a backup copy landed off-site")
     sent.add_argument("--to", required=True, help="where it went, as the Backups screen should show it")
+    sent.add_argument("--link", default="", help="an https:// link to that folder, for the Backups screen to open")
 
     sub.add_parser("rebuild", help="throw away the derived-state cache and replay the whole log")
     sub.add_parser("new-log", help="give a restored database a new log id, so devices start again from a snapshot")
@@ -137,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
                 count = derived.rebuild(conn)
                 print(f"rebuilt {count} {'entity' if count == 1 else 'entities'}")
             elif args.command == "backup-sent":
-                done = offsite.record_sent(conn, args.to)
+                done = offsite.record_sent(conn, args.to, link=args.link)
                 print(f"recorded an off-site copy to {done['destination']}")
             elif args.command == "new-log":
                 print(f"new log id {sync.new_log_id(conn)}")
