@@ -20,7 +20,8 @@ interface Props {
 function describe(e: unknown): string {
   if (e instanceof Offline) return "Needs a connection. The whole log lives on the server, not on this device.";
   if (e instanceof ApiError) return e.message;
-  throw e;
+  console.error(e);
+  return "Something went wrong. Change a filter or reopen this screen to try again.";
 }
 
 /**
@@ -83,12 +84,14 @@ export function Audit({ store, api, item }: Props) {
   const [actors, setActors] = useState<string[]>([]);
   // Changing two filters quickly starts two reads. Only the last one asked for may answer.
   const asked = useRef(0);
+  const failed = useRef<number | null>(null);
 
   const load = useCallback(
     async (from: AuditFilter, offset: number) => {
       const mine = ++asked.current;
       setBusy(true);
       setError(null);
+      failed.current = null;
       try {
         const page = (await api.audit({ ...from, offset: offset || undefined })).data;
         if (asked.current !== mine) return;
@@ -97,7 +100,14 @@ export function Audit({ store, api, item }: Props) {
         // A server from before FR-USR-36 sends none: offer everyone known.
         if (offset === 0) setActors(page.actors ?? Object.keys(store.state.user ?? {}));
       } catch (e) {
-        if (asked.current === mine) setError(describe(e));
+        if (asked.current === mine) {
+          if (e instanceof Offline || (e instanceof ApiError && e.status >= 500)) failed.current = offset;
+          if (offset === 0) {
+            setEvents(null);
+            setMore(false);
+          }
+          setError(describe(e));
+        }
       } finally {
         if (asked.current === mine) setBusy(false);
       }
@@ -110,6 +120,27 @@ export function Audit({ store, api, item }: Props) {
   useEffect(() => {
     if (admin) void load(filter, 0);
   }, [admin, filter, load]);
+
+  const filterNow = useRef(filter);
+  useEffect(() => {
+    filterNow.current = filter;
+  });
+  const retry = useCallback(() => {
+    if (failed.current !== null) void load(filterNow.current, failed.current);
+  }, [load]);
+  useEffect(() => {
+    if (!error) return;
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [error, retry]);
+  // A successful sync proves the server answers, which `online` does not.
+  const synced = store.meta.last_sync_at;
+  const seenSync = useRef(synced);
+  useEffect(() => {
+    if (seenSync.current === synced) return;
+    seenSync.current = synced;
+    retry();
+  }, [synced, retry]);
 
   if (!admin) {
     return (

@@ -107,19 +107,6 @@ print job reports an error. A synchronous refusal also has no explicit path to s
 Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
 [error UI](../client/src/ui/Users.tsx).
 
-### Reload the audit log when back online
-
-Bug. Offline, **Audit log** says it needs a connection and stays that way after the signal returns, until a filter
-changes or the screen is reopened.
-
-- While the screen is showing that error, load again when the device comes back online, keeping the filters.
-- The browser's `online` event can fire before the server is reachable, or not at all if only the server was down. Also
-  retry when a sync succeeds.
-- A failed **Show more** retries that page and keeps the rows already shown.
-- Add a requirement beside FR-USR-24. This reaches iPhones, so add it to `docs/pending-ios.md`.
-
-Code: [`Audit`](../client/src/ui/Audit.tsx).
-
 ### Item edits overwrite another phone's categories
 
 Bug. Changing categories on **Edit item** sends the whole list as the form saw it. A category another phone added or

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act as reactAct, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
 import * as act from "../lib/actions";
@@ -242,6 +242,123 @@ test("with no signal it says so, because the whole log is on the server", async 
   });
   render(<Audit store={store} api={offline} />);
   expect(await screen.findByRole("alert")).toHaveTextContent("Needs a connection");
+});
+
+/** Fails until `state.up`, then answers like the server. Fails as a dead network unless given a status. */
+function flaky(up: boolean, status?: number) {
+  const state = { up };
+  const api = createApi({
+    fetch: async (input) => {
+      if (!state.up) {
+        if (status === undefined) throw new TypeError("failed to fetch");
+        return new Response(JSON.stringify({ error: "down", message: "Server trouble" }), { status });
+      }
+      return fetchFake(input);
+    },
+    token: () => "t",
+  });
+  return { state, api };
+}
+
+const rowCount = () => within(screen.getByRole("list", { name: "Audit log" })).getAllByRole("listitem").length;
+
+test("back online, the log loads again with the same filters", async () => {
+  log = [serverEvent({})];
+  const { state, api } = flaky(false);
+  render(<Audit store={store} api={api} />);
+  await screen.findByText(/Needs a connection/);
+  await user.selectOptions(screen.getByLabelText("What happened"), "checked_out");
+  await screen.findByText(/Needs a connection/);
+
+  state.up = true;
+  await reactAct(async () => window.dispatchEvent(new Event("online")));
+
+  expect(await screen.findByRole("list", { name: "Audit log" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(asked.at(-1)!.get("type")).toBe("checked_out");
+});
+
+test("a successful sync loads the log again, for when only the server was down", async () => {
+  log = [serverEvent({})];
+  const { state, api } = flaky(false, 502);
+  render(<Audit store={store} api={api} />);
+  await screen.findByText("Server trouble");
+
+  state.up = true;
+  await reactAct(() => store.setMeta({ last_sync_at: T0 }));
+
+  expect(await screen.findByRole("list", { name: "Audit log" })).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("a refusal is not asked again after a sync", async () => {
+  log = [serverEvent({})];
+  const { state, api } = flaky(false, 403);
+  render(<Audit store={store} api={api} />);
+  await screen.findByText("Server trouble");
+  const calls = asked.length;
+
+  state.up = true;
+  await reactAct(() => store.setMeta({ last_sync_at: T0 }));
+  await reactAct(async () => window.dispatchEvent(new Event("online")));
+
+  expect(asked).toHaveLength(calls);
+  expect(screen.getByRole("alert")).toHaveTextContent("Server trouble");
+});
+
+test("an error it does not know is shown plainly and not asked again after a sync", async () => {
+  const hush = vi.spyOn(console, "error").mockImplementation(() => {});
+  const calls = vi.fn();
+  // A body of `null` makes the client itself throw, which is neither Offline nor an ApiError.
+  const api = createApi({
+    fetch: async () => {
+      calls();
+      return new Response("null", { status: 200 });
+    },
+    token: () => "t",
+  });
+  render(<Audit store={store} api={api} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong.");
+  expect(hush).toHaveBeenCalled();
+
+  await reactAct(() => store.setMeta({ last_sync_at: T0 }));
+  await reactAct(async () => window.dispatchEvent(new Event("online")));
+
+  expect(calls).toHaveBeenCalledTimes(1);
+  hush.mockRestore();
+});
+
+test("a new filter whose first page fails does not sit above the last filter's rows", async () => {
+  log = [serverEvent({}), serverEvent({ type: "checked_in" })];
+  const { state, api } = flaky(true);
+  render(<Audit store={store} api={api} />);
+  await screen.findByRole("list", { name: "Audit log" });
+
+  state.up = false;
+  await user.selectOptions(screen.getByLabelText("What happened"), "checked_out");
+  await screen.findByText(/Needs a connection/);
+
+  expect(screen.queryByRole("list", { name: "Audit log" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+});
+
+test("a failed Show more asks for the same page again and keeps the rows shown", async () => {
+  log = [serverEvent({}), serverEvent({ type: "checked_in" })];
+  const { state, api } = flaky(true);
+  render(<Audit store={store} api={api} />);
+  await screen.findByRole("list", { name: "Audit log" });
+
+  state.up = false;
+  await user.click(screen.getByRole("button", { name: "Show more" }));
+  await screen.findByText(/Needs a connection/);
+  expect(rowCount()).toBe(2);
+
+  state.up = true;
+  log = [serverEvent({}), serverEvent({})];
+  await reactAct(async () => window.dispatchEvent(new Event("online")));
+
+  await waitFor(() => expect(rowCount()).toBe(4));
+  expect(asked.at(-1)!.get("offset")).toBe("2");
 });
 
 test("opened from an item, it asks for that item, and can let go of it (FR-USR-37)", async () => {

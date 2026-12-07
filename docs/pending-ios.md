@@ -46,6 +46,7 @@ What the app does differently.
 - The scanner re-aims when the camera comes back from a call or other interruption.
 - A check-out after an event ended no longer moves its end date out onto days where it clashes with another event,
   including one it already clashed with.
+- The **Audit log** loads again when the device comes back online or a sync succeeds, instead of staying on its error.
 
 ## Chores
 
