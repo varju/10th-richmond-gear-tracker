@@ -72,6 +72,20 @@ print job reports an error. A synchronous refusal also has no explicit path to s
 Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
 [error UI](../client/src/ui/Users.tsx).
 
+### Link the Backups screen to the backup folder
+
+Feature. The Backups screen names where the last off-site copy went, as text. Make it a link that opens the folder.
+
+**Decided:**
+
+- The copy job sends the link: `backup-sent` takes an optional `https` link and stores it with the destination. Without
+  one, the screen shows plain text as now.
+- `get_backups` returns the link. Add a requirement after FR-SET-20, and widen FR-MCP-68 if needed.
+- The pluto cron job passing the link is a separate change, outside this repo.
+
+Code: [`record_sent`](../src/gear_tracker/offsite.py), [`backup-sent`](../src/gear_tracker/cli.py),
+[`SettingsBackups`](../client/src/ui/SettingsBackups.tsx).
+
 ### Send iPads to the app
 
 Feature. The App Store has an iPad build, so offer it to iPads as to iPhones (NFR-DEP-12).
