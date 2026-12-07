@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
+import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -91,3 +93,17 @@ def counting(monkeypatch):
     monkeypatch.setattr(passwords, "_hasher", hasher)
     yield hasher
     hasher.gate.set()
+
+
+@pytest.fixture
+def server_tz(request):
+    """The process's own zone, for code that must not depend on it. UTC unless parametrized."""
+    before = os.environ.get("TZ")
+    os.environ["TZ"] = getattr(request, "param", "UTC")
+    time.tzset()
+    yield
+    if before is None:
+        del os.environ["TZ"]
+    else:
+        os.environ["TZ"] = before
+    time.tzset()

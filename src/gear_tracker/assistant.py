@@ -418,7 +418,7 @@ def _item_reservations(state: dict[str, Any], it: dict[str, Any]) -> list[dict[s
     By its own id, by its own line in `generics` (a generic or a pool,
     FR-RES-13), or, for a unit, by its parent generic's line.
     """
-    today = views.today(now_ms())
+    today = localtime.today(now_ms())
     generic_id = it.get("parent_id") or it["id"]
     found = []
     for r in views.reservations(state):
@@ -437,7 +437,7 @@ def _checked_in_from_today(conn: sqlite3.Connection, me: str) -> list[str]:
     """The reservations of the gear `me` checked in earlier today (FR-OUT-59): each check-in's last check-out
     before it, as it now reads. A pool counts only what came off `me`'s own count. Mirrors
     checkedInFromToday in movement.ts."""
-    day = datetime.datetime.fromtimestamp(now_ms() / 1000, localtime.ZONE).date()
+    day = datetime.date.fromisoformat(localtime.today(now_ms()))
     start = localtime.start_of_day(day)
     end = localtime.start_of_day(day + datetime.timedelta(days=1))
     found = []
@@ -673,7 +673,7 @@ def list_reservations(upcoming_only: StrictBool = True) -> dict[str, Any]:
     """
     with _open() as (conn, _who):
         state = _state(conn)
-        today = views.today(now_ms())
+        today = localtime.today(now_ms())
         found = [r for r in views.reservations(state) if not upcoming_only or (r.get("ends") or "") >= today]
         under = views.out_under(state, found)
         listed = []
@@ -698,7 +698,7 @@ def get_reservation(reservation_id: str) -> dict[str, Any]:
         r = _reservation(state, reservation_id)
         rem = views.remaining(state, r)
         out = views.outstanding(state, r)
-        today = views.today(now_ms())
+        today = localtime.today(now_ms())
         return {
             **_reservation_brief(state, r),
             "cancelled": bool(r.get("cancelled")),
@@ -1640,7 +1640,7 @@ def make_pool(item_id: str, quantity: Annotated[StrictInt, Field(ge=1)]) -> dict
         if it.get("generic"):
             if views.is_pool(it):
                 raise BadRequest("already several")
-            blockers = views.pool_blockers(state, it["id"], views.today(now_ms()))
+            blockers = views.pool_blockers(state, it["id"], localtime.today(now_ms()))
             if blockers:
                 raise BadRequest(f"every unit must be unused: {views.describe_blockers(blockers)}")
         elif it.get("status") != "in":
@@ -1979,7 +1979,7 @@ def _join_event(
     the matching one, its end date moved out to today unless an added day clashes (FR-RES-05), and given the
     gear (FR-RES-38, FR-RES-39). Returns its id. The gear's line goes to `after` when given, so it
     follows the move in the log as it does in the app."""
-    today = views.today(now_ms())
+    today = localtime.today(now_ms())
     name = " ".join(name.split())
     r: dict[str, Any] | None = _reservation_for_check_out(state, name, today)
     ended = r is not None and r["ends"] < today

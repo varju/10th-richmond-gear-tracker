@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 
-from gear_tracker.localtime import day_span, start_of_day
+import pytest
+
+from gear_tracker.localtime import day_span, start_of_day, today
 
 
 def test_a_day_starts_at_local_midnight():
@@ -30,3 +32,15 @@ def test_either_end_may_be_missing():
     assert day_span(None, None) == (None, None)
     assert day_span(date(2025, 9, 1), None) == (start_of_day(date(2025, 9, 1)), None)
     assert day_span(None, date(2025, 9, 1)) == (None, start_of_day(date(2025, 9, 2)))
+
+
+@pytest.mark.parametrize("server_tz", ["UTC", "Asia/Tokyo", "America/Vancouver"], indirect=True)
+def test_today_is_the_group_s_day_on_a_utc_evening(server_tz):
+    ms = int(datetime(2026, 1, 7, 5, 57, tzinfo=UTC).timestamp() * 1000)
+    assert today(ms) == "2026-01-06"
+
+
+def test_today_turns_at_local_midnight():
+    midnight = start_of_day(date(2026, 1, 7))
+    assert today(midnight - 1) == "2026-01-06"
+    assert today(midnight) == "2026-01-07"

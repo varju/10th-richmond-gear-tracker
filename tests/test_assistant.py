@@ -1040,6 +1040,20 @@ def test_an_event_over_stock_still_says_so_on_its_last_day(tools, monkeypatch):
     assert row["over_stock"] is True
 
 
+def test_an_event_over_stock_still_says_so_on_its_last_evening(tools, monkeypatch, server_tz):
+    made = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)])
+    made = made["reservation_id"]
+    assistant.retire_item(tools["t3"])
+    evening = int(datetime.datetime(2099, 10, 5, 5, 57, tzinfo=datetime.UTC).timestamp() * 1000)
+    monkeypatch.setattr(assistant, "now_ms", lambda: evening)
+
+    listed = assistant.list_reservations()
+    assert listed["today"] == FALL["ends"]
+    assert assistant.get_reservation(made)["over_stock"] != []
+    row = next(r for r in listed["reservations"] if r["reservation_id"] == made)
+    assert row["over_stock"] is True
+
+
 def test_over_stock_is_named_before_a_clash(tools):
     first = assistant.create_reservation(**FALL, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)])
     assert first["saved"] is True
@@ -2145,7 +2159,7 @@ def test_transfer_hands_gear_on_and_takes_it_back_without_a_conflict(db_path, to
 
 
 def test_a_take_over_under_an_event_with_no_reservation_makes_one_and_the_gear_joins(db_path, tools, bob):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     assistant.check_out(tools["stove"])
     assistant.transfer(tools["stove"], bob, event="Fall Camp")
     [r] = _reservations_named(db_path, "Fall Camp")
@@ -2155,7 +2169,7 @@ def test_a_take_over_under_an_event_with_no_reservation_makes_one_and_the_gear_j
 
 
 def test_a_take_over_under_an_event_joins_its_reservation(db_path, tools, bob):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     camp = assistant.create_reservation("Fall Camp", today, today)["reservation_id"]
     assistant.check_out(tools["stove"])
     assistant.transfer(tools["stove"], bob, event="Fall Camp")
@@ -2177,7 +2191,7 @@ def test_the_event_on_a_check_out_is_tidied_like_the_reservation_name(db_path, t
 
 
 def test_a_take_over_with_a_reservation_id_does_not_look_for_another(db_path, tools, bob):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     mine = assistant.create_reservation("Spring Camp", today, today)["reservation_id"]
     assistant.check_out(tools["stove"])
     assistant.transfer(tools["stove"], bob, event="Fall Camp", reservation_id=mine)
@@ -2427,7 +2441,7 @@ def test_the_event_gear_is_out_under_is_corrected(db_path, tools):
 
 
 def test_correcting_linked_gear_relinks_it_and_drops_what_only_the_check_out_added(db_path, tools):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     assistant.check_out(tools["stove"], event="Fall Cmap")
     [typo] = _reservations_named(db_path, "Fall Cmap")
     assert typo["items"] == [tools["stove"]]
@@ -2446,7 +2460,7 @@ def test_correcting_linked_gear_relinks_it_and_drops_what_only_the_check_out_add
 
 
 def test_correcting_linked_gear_keeps_what_was_planned_and_joins_a_matching_reservation(db_path, tools):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     camp = assistant.create_reservation("Fall Camp", today, today, items=[tools["stove"]])["reservation_id"]
     winter = assistant.create_reservation("Winter Camp", today, today)["reservation_id"]
     assistant.check_out(tools["stove"], event="Fall Camp", reservation_id=camp)
@@ -2945,7 +2959,7 @@ def _reservations_named(db_path, event):
 
 
 def test_check_out_under_a_new_event_makes_a_reservation_for_today(db_path, tools):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     assistant.check_out(tools["stove"], event="Fall Camp")
     assistant.check_out(tools["t1"], event="fall  camp")
 
@@ -2976,7 +2990,7 @@ def test_a_later_check_out_moves_an_ended_events_end_date_out(db_path, tools, mo
     assistant.check_out(tools["stove"], event="Fall Camp")
     monkeypatch.undo()
 
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     assistant.check_out(tools["t1"], event="Fall Camp")
     [made] = _reservations_named(db_path, "Fall Camp")
     assert made["ends"] == today
@@ -3009,7 +3023,7 @@ def test_a_stray_tent_from_last_year_does_not_keep_an_old_event_open(db_path, to
 
 def test_the_latest_ended_event_with_gear_out_wins(db_path, tools):
     def day(ago):
-        return views.today(events.now_ms() - ago * 86_400_000)
+        return localtime.today(events.now_ms() - ago * 86_400_000)
 
     older = assistant.create_reservation("Fall Camp", day(8), day(5))["reservation_id"]
     newer = assistant.create_reservation("Fall Camp", day(4), day(2))["reservation_id"]
@@ -3026,7 +3040,7 @@ def test_the_end_date_stays_put_when_it_would_clash_but_the_gear_joins(db_path, 
     _days_ago(monkeypatch, 3)
     assistant.check_out(tools["stove"], event="Fall Camp")
     monkeypatch.undo()
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     assistant.create_reservation("Other", today, today, items=[tools["stove"]])
 
     assistant.check_out(tools["t1"], event="Fall Camp")
@@ -3040,8 +3054,8 @@ def test_the_end_date_stays_put_when_it_would_leave_a_later_day_short_of_a_gener
     _days_ago(monkeypatch, 3)
     assistant.check_out(tools["t1"], event="Fall Camp")
     monkeypatch.undo()
-    today = views.today(events.now_ms())
-    yesterday = views.today(events.now_ms() - 86_400_000)
+    today = localtime.today(events.now_ms())
+    yesterday = localtime.today(events.now_ms() - 86_400_000)
     assistant.create_reservation(
         "Later", yesterday, today, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)]
     )
@@ -3056,8 +3070,8 @@ def test_the_end_date_stays_put_when_an_event_it_already_clashes_with_would_be_s
     db_path, tools, monkeypatch
 ):
     now = events.now_ms()
-    today = views.today(now)
-    three_days_ago = views.today(now - 3 * 86_400_000)
+    today = localtime.today(now)
+    three_days_ago = localtime.today(now - 3 * 86_400_000)
     assistant.create_reservation(
         "Other", three_days_ago, today, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=3)]
     )
@@ -3073,7 +3087,7 @@ def test_the_end_date_stays_put_when_an_event_it_already_clashes_with_would_be_s
 
 def test_a_clash_on_the_events_own_days_alone_does_not_stop_its_end_date_moving_out(db_path, tools, monkeypatch):
     now = events.now_ms()
-    three_days_ago = views.today(now - 3 * 86_400_000)
+    three_days_ago = localtime.today(now - 3 * 86_400_000)
     assistant.create_reservation("Other", three_days_ago, three_days_ago, items=[tools["stove"]])
     monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
     assistant.check_out(tools["stove"], event="Fall Camp")
@@ -3081,12 +3095,12 @@ def test_a_clash_on_the_events_own_days_alone_does_not_stop_its_end_date_moving_
 
     assistant.check_out(tools["t1"], event="Fall Camp")
     [camp] = _reservations_named(db_path, "Fall Camp")
-    assert camp["ends"] == views.today(now)
+    assert camp["ends"] == localtime.today(now)
 
 
 def test_the_end_date_stays_put_when_the_gear_checked_out_clashes_on_the_added_days(db_path, tools, monkeypatch):
     now = events.now_ms()
-    today = views.today(now)
+    today = localtime.today(now)
     monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
     assistant.check_out(tools["t1"], event="Fall Camp")
     monkeypatch.setattr(assistant, "now_ms", lambda: now)
@@ -3100,7 +3114,7 @@ def test_the_end_date_stays_put_when_the_gear_checked_out_clashes_on_the_added_d
 
 def test_the_end_date_moves_out_when_the_gear_checked_out_clashes_with_nobody(db_path, tools, monkeypatch):
     now = events.now_ms()
-    today = views.today(now)
+    today = localtime.today(now)
     monkeypatch.setattr(assistant, "now_ms", lambda: now - 3 * 86_400_000)
     assistant.check_out(tools["t1"], event="Fall Camp")
     monkeypatch.setattr(assistant, "now_ms", lambda: now)
@@ -3113,8 +3127,8 @@ def test_the_end_date_moves_out_when_the_gear_checked_out_clashes_with_nobody(db
 
 def test_the_end_date_stays_put_when_a_unit_with_room_on_a_generic_line_is_named_elsewhere(db_path, tools):
     now = events.now_ms()
-    today = views.today(now)
-    then = views.today(now - 3 * 86_400_000)
+    today = localtime.today(now)
+    then = localtime.today(now - 3 * 86_400_000)
     camp = assistant.create_reservation(
         "Fall Camp", then, then, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=2)]
     )["reservation_id"]
@@ -3128,8 +3142,8 @@ def test_the_end_date_stays_put_when_a_unit_with_room_on_a_generic_line_is_named
 
 def test_the_end_date_stays_put_when_a_pool_count_clashes_on_the_added_days(db_path, tools, pool_id):
     now = events.now_ms()
-    today = views.today(now)
-    then = views.today(now - 3 * 86_400_000)
+    today = localtime.today(now)
+    then = localtime.today(now - 3 * 86_400_000)
     camp = assistant.create_reservation("Fall Camp", then, then)["reservation_id"]
     assistant.check_out(tools["t1"], event="Fall Camp", reservation_id=camp)
     assistant.create_reservation("Other", today, today, generics=[assistant.GenericLine(item_id=pool_id, quantity=15)])
@@ -3140,8 +3154,8 @@ def test_the_end_date_stays_put_when_a_pool_count_clashes_on_the_added_days(db_p
 
 def test_the_end_date_stays_put_when_a_unit_overflows_its_generic_line_into_a_clash(db_path, tools):
     now = events.now_ms()
-    today = views.today(now)
-    then = views.today(now - 3 * 86_400_000)
+    today = localtime.today(now)
+    then = localtime.today(now - 3 * 86_400_000)
     camp = assistant.create_reservation(
         "Fall Camp", then, then, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)]
     )["reservation_id"]
@@ -3156,8 +3170,8 @@ def test_the_end_date_stays_put_when_a_unit_overflows_its_generic_line_into_a_cl
 
 def test_a_transfer_under_the_same_event_does_not_count_the_gear_twice(db_path, tools, bob):
     now = events.now_ms()
-    today = views.today(now)
-    then = views.today(now - 3 * 86_400_000)
+    today = localtime.today(now)
+    then = localtime.today(now - 3 * 86_400_000)
     camp = assistant.create_reservation(
         "Fall Camp", then, then, generics=[assistant.GenericLine(item_id=tools["tents"], quantity=1)]
     )["reservation_id"]
@@ -3171,7 +3185,7 @@ def test_a_transfer_under_the_same_event_does_not_count_the_gear_twice(db_path, 
 
 
 def test_a_unit_counts_against_its_generics_line_and_a_named_item_is_not_added_again(db_path, tools):
-    today = views.today(events.now_ms())
+    today = localtime.today(events.now_ms())
     assistant.create_reservation(
         "Fall Camp",
         today,
@@ -3201,7 +3215,7 @@ def test_gear_at_a_cleaners_home_keeps_an_ended_event_joinable(db_path, tools, m
     assistant.check_out(tools["t1"], event="Fall Camp")
     [camp] = _reservations_named(db_path, "Fall Camp")
     assert entity(db_path, "item", tools["t1"])["movement"]["reservation_id"] == camp["id"]
-    assert camp["ends"] == views.today(events.now_ms())
+    assert camp["ends"] == localtime.today(events.now_ms())
 
 
 def test_the_event_name_is_tidied_before_a_reservation_is_made(db_path, tools):

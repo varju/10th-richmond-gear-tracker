@@ -36,10 +36,9 @@ from dateutil.rrule import rruleset, rrulestr
 from icalendar import Calendar, vRecur
 from pydantic import BeforeValidator, StringConstraints
 
-from gear_tracker import periodic
+from gear_tracker import localtime, periodic
 from gear_tracker.errors import NotFound
 from gear_tracker.events import HttpsUrl, Strict, now_ms
-from gear_tracker.localtime import ZONE
 from gear_tracker.ulid import new_ulid
 
 logger = logging.getLogger(__name__)
@@ -208,7 +207,7 @@ def _local_date(value: datetime) -> date:
     local, which is what most small feeds mean by it.
     """
     if value.tzinfo is not None:
-        value = value.astimezone(ZONE)
+        value = value.astimezone(localtime.ZONE)
     return value.date()
 
 
@@ -234,12 +233,12 @@ def _in_frame(value: Any, start: datetime, all_day: bool, as_written: bool = Fal
     if not isinstance(value, datetime):
         return datetime.combine(value, datetime.min.time() if all_day else start.timetz())
     if all_day:
-        day = value.date() if as_written or value.tzinfo is None else value.astimezone(ZONE).date()
+        day = value.date() if as_written or value.tzinfo is None else value.astimezone(localtime.ZONE).date()
         return datetime.combine(day, datetime.min.time())
     if start.tzinfo is not None and value.tzinfo is None:
         return value.replace(tzinfo=start.tzinfo)
     if start.tzinfo is None and value.tzinfo is not None:
-        return value.astimezone(ZONE).replace(tzinfo=None)
+        return value.astimezone(localtime.ZONE).replace(tzinfo=None)
     return value
 
 
@@ -306,7 +305,7 @@ def _rule_text(rrule_prop: Any, start: datetime) -> str:
         if start.tzinfo is not None:
             value = (value if value.tzinfo else value.replace(tzinfo=start.tzinfo)).astimezone(UTC)
         elif value.tzinfo is not None:
-            value = value.astimezone(ZONE).replace(tzinfo=None)
+            value = value.astimezone(localtime.ZONE).replace(tzinfo=None)
         recur["UNTIL"] = [value]
     return recur.to_ical().decode()
 
@@ -448,7 +447,7 @@ def parse_ics(text: str, now: int) -> list[dict[str, Any]]:
     group's own calendar day (NFR-DATA-12).
     """
     calendar = Calendar.from_ical(text)
-    today = datetime.fromtimestamp(now / 1000, tz=UTC).astimezone(ZONE).date()
+    today = date.fromisoformat(localtime.today(now))
     window_start = today - timedelta(days=LOOKBACK_DAYS)
     window_end = today + timedelta(days=LOOKAHEAD_DAYS)
 

@@ -2,7 +2,7 @@
 
 Timestamps on the log are UTC milliseconds. A person picking a date means a
 day where the group is, so anything that turns a date into a span of
-milliseconds does it here, once.
+milliseconds, or a moment into a day, does it here, once.
 """
 
 from __future__ import annotations
@@ -29,3 +29,8 @@ def day_span(first: date | None, last: date | None) -> tuple[int | None, int | N
         None if first is None else start_of_day(first),
         None if last is None else start_of_day(last + timedelta(days=1)),
     )
+
+
+def today(ms: int) -> str:
+    """The group's calendar day at `ms`, as YYYY-MM-DD, whatever zone the server runs in."""
+    return datetime.fromtimestamp(ms / 1000, ZONE).date().isoformat()

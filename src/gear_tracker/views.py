@@ -40,15 +40,6 @@ def iso(ms: int | None) -> str | None:
     return None if ms is None else datetime.fromtimestamp(ms / 1000, UTC).isoformat(timespec="seconds")
 
 
-def today(ms: int) -> str:
-    """The calendar day where the server is, not where UTC is (NFR-DATA-12).
-
-    A device asks its own browser; the server has only its own zone, which is
-    set to the group's when it is deployed.
-    """
-    return datetime.fromtimestamp(ms / 1000).strftime("%Y-%m-%d")  # noqa: DTZ006 - the server's zone
-
-
 # --- items -------------------------------------------------------------------------------
 
 
