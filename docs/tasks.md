@@ -26,7 +26,8 @@ Bug. An event can end up asking for more than we own after it is saved: a unit r
 from an older app build or an offline phone. The event page and `get_reservation` list only clashes, so nobody sees it
 until the locker.
 
-**Considered:** show `overStock` on the event page and return `over_stock` from `get_reservation`.
+**Decided:** show `overStock` on the event page and mark the event in the events list. Return `over_stock` from
+`get_reservation` and flag it in `list_reservations`. Past and cancelled events get no warning.
 
 Code: [`ReservationPage`](../client/src/ui/ReservationPage.tsx), [`get_reservation`](../src/gear_tracker/assistant.py).
 
@@ -73,8 +74,7 @@ Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](.
 
 ### Send iPads to the app
 
-Feature. Once the App Store has an iPad build, offer it to iPads as to iPhones (NFR-DEP-12). Not before: an iPad sent to
-the iPhone-only build loses the Add to Home Screen hint.
+Feature. The App Store has an iPad build, so offer it to iPads as to iPhones (NFR-DEP-12).
 
 - `client/src/lib/install.ts`: `isIos()` also matches iPadOS Safari, which reports `Macintosh` with
   `maxTouchPoints > 1`. Replace `isIphone()` with one that is true for iPhone and iPad, not iPod.
@@ -124,7 +124,7 @@ gear.
 - **Compare with…** on an event's page lists what went out for the past event but not yet for this one, from the
   movement log by event name and dates.
 - `compare_events` in `assistant.py`. Needs a requirement.
-- Open question: compare a generic's units by count, or unit by unit.
+- Decided: compare a generic's units by count, not unit by unit. Other items are listed by name.
 
 **Deferred because:** not given.
 
