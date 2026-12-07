@@ -231,6 +231,36 @@ def _exdates(component: Any) -> set[Any]:
     return out
 
 
+def _rdates(component: Any, start: datetime, all_day: bool) -> list[datetime]:
+    """RDATE values in the start's frame. A PERIOD counts as its start."""
+    raw = component.get("rdate")
+    if raw is None:
+        return []
+    out: list[datetime] = []
+    for entry in raw if isinstance(raw, list) else [raw]:
+        try:
+            items = list(getattr(entry, "dts", [entry]))
+        except ValueError:
+            logger.warning("could not parse an RDATE; skipping it")
+            continue
+        for item in items:
+            value = getattr(item, "dt", item)
+            if isinstance(value, tuple):
+                value = value[0]
+            if not isinstance(value, datetime):
+                value = datetime.combine(value, datetime.min.time() if all_day else start.timetz())
+            elif all_day:
+                value = datetime.combine(
+                    (value.astimezone(ZONE) if value.tzinfo else value).date(), datetime.min.time()
+                )
+            elif start.tzinfo is not None and value.tzinfo is None:
+                value = value.replace(tzinfo=start.tzinfo)
+            elif start.tzinfo is None and value.tzinfo is not None:
+                value = value.astimezone(ZONE).replace(tzinfo=None)
+            out.append(value)
+    return out
+
+
 def _rule_text(rrule_prop: Any, start: datetime) -> str:
     """The RRULE text with UNTIL put in the start's frame, which dateutil requires.
 
@@ -254,8 +284,9 @@ def _rule_text(rrule_prop: Any, start: datetime) -> str:
 def _occurrences(component: Any, window_start: date, window_end: date) -> list[tuple[Any, Any]]:
     """One (start, end) pair per occurrence that could touch the window, single or recurring.
 
-    Recurrence is expanded with dateutil's RRULE parser. A rule dateutil cannot
-    read is skipped; if none can be read, the feed's one instance is kept.
+    Recurrence is expanded with dateutil's RRULE parser, plus any RDATE values.
+    A rule or RDATE that cannot be read is skipped; if nothing can be read, the
+    feed's one instance is kept. Occurrences still running at the window's start count.
     DTSTART is always the first instance and counts toward COUNT (RFC 5545).
     """
     dtstart_prop = component.get("dtstart")
@@ -267,7 +298,7 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
         return start + duration if duration is not None else start
 
     rrule_prop = component.get("rrule")
-    if rrule_prop is None:
+    if rrule_prop is None and component.get("rdate") is None:
         return [(dtstart, end_of(dtstart))]
 
     all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
@@ -275,7 +306,8 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
     aware = start_dt.tzinfo is not None
     rule = rruleset()
     parsed = 0
-    for prop in rrule_prop if isinstance(rrule_prop, list) else [rrule_prop]:
+    rules = [] if rrule_prop is None else rrule_prop if isinstance(rrule_prop, list) else [rrule_prop]
+    for prop in rules:
         try:
             parsed_rule = rrulestr(_rule_text(prop, start_dt), dtstart=start_dt)
             count = vRecur(prop).get("COUNT")
@@ -286,12 +318,17 @@ def _occurrences(component: Any, window_start: date, window_end: date) -> list[t
             parsed += 1
         except ValueError, TypeError:
             logger.warning("could not parse a recurrence rule; skipping it")
-    if not parsed:
+    extra = _rdates(component, start_dt, all_day)
+    if rules and not parsed and not extra:
         return [(dtstart, end_of(dtstart))]
     rule.rdate(start_dt)
+    for value in extra:
+        rule.rdate(value)
 
     pad = timedelta(days=1)
-    between_start = datetime.combine(window_start - pad, datetime.min.time())
+    between_start = datetime.combine(
+        window_start - pad - max(duration or timedelta(0), timedelta(0)), datetime.min.time()
+    )
     between_end = datetime.combine(window_end + pad, datetime.min.time())
     if aware:
         between_start, between_end = between_start.replace(tzinfo=UTC), between_end.replace(tzinfo=UTC)

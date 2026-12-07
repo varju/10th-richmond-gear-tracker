@@ -176,6 +176,68 @@ def test_an_exdate_on_a_start_the_rule_skips_drops_it():
     assert [e["starts"] for e in found] == ["2026-03-30"]
 
 
+def test_an_rdate_adds_a_date_to_a_rule():
+    text = _ics(
+        _event(
+            "rd",
+            "DTSTART:20260330T190000",
+            "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=2",
+            "RDATE:20260402T190000",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-30", "2026-04-02", "2026-04-06"]
+
+
+def test_an_rdate_without_a_rule_adds_to_the_start():
+    text = _ics(_event("rd2", "DTSTART;VALUE=DATE:20260401", "RDATE;VALUE=DATE:20260408,20260415"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-04-01", "2026-04-08", "2026-04-15"]
+
+
+def test_an_exdate_drops_an_rdate():
+    text = _ics(_event("rd3", "DTSTART:20260401T190000", "RDATE:20260408T190000", "EXDATE:20260408T190000"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-04-01"]
+
+
+def test_a_broken_rdate_is_skipped():
+    text = _ics(_event("rd4", "DTSTART:20260401T190000", "RDATE:garbage"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-04-01"]
+
+
+def test_a_period_rdate_counts_as_its_start():
+    text = _ics(_event("rd5", "DTSTART:20260401T190000", "RDATE;VALUE=PERIOD:20260408T190000Z/PT1H"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-04-01", "2026-04-08"]
+
+
+def test_a_utc_rdate_on_an_all_day_event_lands_on_the_local_day():
+    text = _ics(_event("rd6", "DTSTART;VALUE=DATE:20260401", "RDATE:20260409T030000Z"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-04-01", "2026-04-08"]
+
+
+def test_a_running_multi_day_event_with_an_rdate_is_kept():
+    text = _ics(_event("rd7", "DTSTART;VALUE=DATE:20260301", "DTEND;VALUE=DATE:20260326", "RDATE;VALUE=DATE:20260501"))
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-01", "2026-05-01"]
+
+
+def test_a_running_multi_day_event_with_a_rule_is_kept():
+    text = _ics(
+        _event(
+            "rd8",
+            "DTSTART;VALUE=DATE:20260301",
+            "DTEND;VALUE=DATE:20260326",
+            "RRULE:FREQ=MONTHLY;COUNT=3",
+        )
+    )
+    found = calendars.parse_ics(text, NOW)
+    assert [e["starts"] for e in found] == ["2026-03-01", "2026-04-01", "2026-05-01"]
+
+
 def test_redact_hides_the_query_string_where_a_private_token_lives():
     assert calendars.redact("https://cal.example.org/private/abc123/basic.ics?token=SECRET") == (
         "https://cal.example.org/private/abc123/basic.ics"

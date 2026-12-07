@@ -69,13 +69,23 @@ gear. The incoming item or stack can itself clash on the added days, and the dat
 Code: [`extendToToday`](../client/src/lib/reservations.ts), [`join`](../client/src/lib/movement.ts),
 [`_join_event`](../src/gear_tracker/assistant.py).
 
-### A calendar event ignores its extra dates
+### A calendar event with DURATION has no length
 
-Bug. `_occurrences` skips RDATE values, so the extra dates a feed lists never show.
+Bug. `_duration` and `end_of` read only DTEND, so an event that gives DURATION instead ends when it starts, and one
+still running at the window's start is dropped.
 
-**Considered:** `rruleset.rdate(...)` for each RDATE.
+**Considered:** read DURATION when DTEND is absent.
 
 Code: [`_occurrences`](../src/gear_tracker/calendars.py).
+
+### One malformed calendar event stops its feed refreshing
+
+Bug. `parse_ics` reads every VEVENT unguarded, so one that raises (a date DTSTART with a timed DTEND gives a
+`TypeError`) fails the whole feed, and its other events go stale.
+
+**Considered:** catch the error per event, log it and skip that event.
+
+Code: [`parse_ics`](../src/gear_tracker/calendars.py).
 
 ### A calendar event's cancelled dates can stay
 
