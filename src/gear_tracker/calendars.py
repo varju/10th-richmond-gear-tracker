@@ -212,10 +212,18 @@ def _local_date(value: datetime) -> date:
     return value.date()
 
 
-def _duration(dtstart: Any, dtend: Any | None) -> timedelta | None:
-    if dtend is None:
+def _duration(component: Any) -> timedelta | None:
+    dtend = component.get("dtend")
+    if dtend is not None:
+        return dtend.dt - component["dtstart"].dt
+    length = component.get("duration")
+    if length is None:
         return None
-    return dtend - dtstart
+    if not isinstance(length.dt, timedelta):
+        raise TypeError("DURATION is not a duration")
+    if length.dt < timedelta(0):
+        raise ValueError("DURATION is negative")
+    return length.dt
 
 
 def _in_frame(value: Any, start: datetime, all_day: bool, as_written: bool = False) -> datetime:
@@ -316,8 +324,7 @@ def _occurrences(
     """
     dtstart_prop = component.get("dtstart")
     dtstart = dtstart_prop.dt
-    dtend_prop = component.get("dtend")
-    duration = _duration(dtstart, dtend_prop.dt if dtend_prop is not None else None)
+    duration = _duration(component)
 
     def end_of(start: Any) -> Any:
         return start + duration if duration is not None else start

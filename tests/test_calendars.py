@@ -792,3 +792,43 @@ def test_an_event_with_two_start_lines_is_skipped_and_the_rest_of_the_feed_is_ke
         _event("twice", "DTSTART:20260325T100000Z", "DTSTART:20260326T100000Z"),
     )
     assert [e["uid"] for e in calendars.parse_ics(text, NOW)] == ["good"]
+
+
+def test_a_timed_event_with_a_duration_ends_after_it():
+    text = _ics(_event("dur", "DTSTART:20260325T230000", "DURATION:PT2H"))
+    found = calendars.parse_ics(text, NOW)
+    assert [(e["starts"], e["ends"]) for e in found] == [("2026-03-25", "2026-03-26")]
+
+
+def test_an_all_day_event_with_a_duration_spans_its_days():
+    text = _ics(_event("dur", "DTSTART;VALUE=DATE:20260325", "DURATION:P3D"))
+    found = calendars.parse_ics(text, NOW)
+    assert [(e["starts"], e["ends"]) for e in found] == [("2026-03-25", "2026-03-27")]
+
+
+def test_a_one_day_duration_is_a_one_day_event():
+    text = _ics(_event("dur", "DTSTART;VALUE=DATE:20260325", "DURATION:P1D"))
+    found = calendars.parse_ics(text, NOW)
+    assert [(e["starts"], e["ends"]) for e in found] == [("2026-03-25", "2026-03-25")]
+
+
+def test_a_recurring_all_day_event_with_a_duration_is_kept_while_it_runs():
+    text = _ics(_event("dur", "DTSTART;VALUE=DATE:20260310", "DURATION:P5D", "RRULE:FREQ=WEEKLY;COUNT=2"))
+    found = calendars.parse_ics(text, NOW)
+    assert [(e["starts"], e["ends"]) for e in found] == [("2026-03-10", "2026-03-14"), ("2026-03-17", "2026-03-21")]
+
+
+def test_a_malformed_duration_skips_only_its_event():
+    text = _ics(
+        _event("bad", "DTSTART;VALUE=DATE:20260325", "DURATION:nonsense"),
+        _event("good", "DTSTART;VALUE=DATE:20260326", "DTEND;VALUE=DATE:20260327"),
+    )
+    assert [e["uid"] for e in calendars.parse_ics(text, NOW)] == ["good"]
+
+
+def test_a_negative_duration_drops_only_its_own_event():
+    text = _ics(
+        _event("good", "DTSTART:20260325T190000"),
+        _event("back", "DTSTART;VALUE=DATE:20260325", "DURATION:-P2D"),
+    )
+    assert [e["uid"] for e in calendars.parse_ics(text, NOW)] == ["good"]

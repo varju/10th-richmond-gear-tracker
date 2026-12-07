@@ -69,15 +69,6 @@ gear. The incoming item or stack can itself clash on the added days, and the dat
 Code: [`extendToToday`](../client/src/lib/reservations.ts), [`join`](../client/src/lib/movement.ts),
 [`_join_event`](../src/gear_tracker/assistant.py).
 
-### A calendar event with DURATION has no length
-
-Bug. `_duration` and `end_of` read only DTEND, so an event that gives DURATION instead ends when it starts, and one
-still running at the window's start is dropped.
-
-**Considered:** read DURATION when DTEND is absent.
-
-Code: [`_occurrences`](../src/gear_tracker/calendars.py).
-
 ### A moved calendar instance can drop another on the same start
 
 Bug. Two rows of one series on the same start, such as an override moved onto a date that already has an occurrence,
