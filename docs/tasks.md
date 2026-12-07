@@ -60,7 +60,25 @@ uploads such as `01M1M5SNMMJSKCGN1FDSN4QVPT.jpg` stay in both.
 
 Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
 
+### A typed stack count outlives its use
+
+Bug. On an event's page, a count typed into a stack line stays after it is used or stock changes. After a partial
+check-out the box still offers the typed number, so a second tap packs more than the line needs. After stock runs out
+and comes back, it offers a number no longer in, and **Check out** fails with an overdraw error.
+
+**Decided:** clear the typed count after a check-out succeeds, and show at most min(still needed, in).
+
+Code: [`PoolCheckout`](../client/src/ui/ReservationPage.tsx).
+
 ## Could
+
+### An off-site sync can still empty the daily folder
+
+Bug. `docs/deploy.md` says "A wrong or empty folder cannot wipe the remote", but `daily/` holds about 30 files and
+`--max-delete` is 40. The "backup from the last day" check stops an empty folder, not a wrong one holding a fresh
+backup.
+
+**Considered:** none yet.
 
 ### Two occurrences of one series on the same day can drop one
 
