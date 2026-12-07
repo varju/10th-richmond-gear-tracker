@@ -419,7 +419,7 @@ class NamedCreated(KnownNameFields):
 
 
 class GroupSetting(Payload):
-    """Only the iPhone app's link is shape checked: members' phones open it (NFR-DEP-12). Null is no app."""
+    """Only the iPhone and iPad app's link is shape checked: members' phones open it (NFR-DEP-12). Null is no app."""
 
     iphone_app_url: HttpsUrl | None = None
 

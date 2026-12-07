@@ -2889,7 +2889,7 @@ def send_test_mail() -> dict[str, Any]:
 
 
 def get_group() -> dict[str, Any]:
-    """The group's name, site address, contact, how many days out counts as overdue, and its iPhone app's link."""
+    """The group's name, site address, contact, how many days out counts as overdue, and its App Store link."""
     with _open() as (conn, _who):
         group = views.entity(_state(conn), "setting", "group") or {}
         return {
@@ -2910,12 +2910,12 @@ class GroupFields(BaseModel):
     code_url: str | None = None
     contact: str | None = None
     overdue_days: Annotated[StrictInt, Field(ge=1)] | None = None
-    # Where an iPhone's browser is sent to get the app (NFR-DEP-12). Blank or null clears it.
+    # Where an iPhone's or iPad's browser is sent to get the app (NFR-DEP-12). Blank or null clears it.
     iphone_app_url: HttpsUrlOrBlank = None
 
 
 def set_group(fields: GroupFields) -> dict[str, Any]:
-    """Change the group's name, site address, contact, overdue threshold, or iPhone app link (FR-USR-15,
+    """Change the group's name, site address, contact, overdue threshold, or App Store link (FR-USR-15,
     FR-PUB-01, FR-TAG-02, NFR-DEP-12).
 
     The server refuses anyone but an Admin, the same way it refuses a device

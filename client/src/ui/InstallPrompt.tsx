@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isHttpsLink, isInstalled, isIos, isIphone } from "../lib/install";
+import { isHttpsLink, isInstalled, isIos, isIphoneOrIpad } from "../lib/install";
 import { NATIVE } from "../lib/server";
 
 const SNOOZE_KEY = "install-snoozed-until";
@@ -18,14 +18,14 @@ function snoozed(key: string): boolean {
 /**
  * Why we nag, and only on iOS: the browser loses a tab's storage after 7 days
  * unvisited; an installed app does not (NFR-DEP-06). Android has no such rule,
- * so it is never asked. An iPhone is sent to the group's app when it has one,
+ * so it is never asked. An iPhone or iPad is sent to the group's app when it has one,
  * from the home screen too (NFR-DEP-12). Only the signed-in shell renders
  * this, so a finder never sees it (NFR-DEP-13).
  */
 export function InstallPrompt({ appUrl }: { appUrl?: string | null }) {
   const [dismissed, setDismissed] = useState(false);
   // The server checks the link too; this keeps a bad one from becoming a live link.
-  const app = isIphone() && appUrl != null && isHttpsLink(appUrl);
+  const app = isIphoneOrIpad() && appUrl != null && isHttpsLink(appUrl);
   const key = app ? APP_SNOOZE_KEY : SNOOZE_KEY;
 
   // From the home screen, storage is safe; only the app is still worth offering.
@@ -45,7 +45,7 @@ export function InstallPrompt({ appUrl }: { appUrl?: string | null }) {
   if (app) {
     return (
       <aside className="notice notice-row">
-        <span>There’s an iPhone app.</span>
+        <span>There’s an app for iPhone and iPad.</span>
         <a href={appUrl}>App Store</a>
         <button type="button" className="minor" onClick={later}>
           Not now

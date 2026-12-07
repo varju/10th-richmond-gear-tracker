@@ -366,9 +366,9 @@ would lose the evening's work, which is exactly the failure NFR-DATA-01 forbids.
 - **Install to the home screen** (NFR-DEP-06). Home-screen apps are exempt from the 7-day rule. This is why that
   requirement is a Must and not a nicety. Install before recording anything: on iOS the installed app has its own
   cookies, local storage and IndexedDB, so it opens signed out and empty and cannot rescue what is already sitting in
-  the Safari tab. The prompt says so, and only iOS sees it. On an iPhone, in any browser, it points to the group's App
-  Store app instead, when the group setting holds that app's link (`iphone_app_url`, NFR-DEP-12); an iPad keeps the
-  home-screen prompt. An iPhone already running it from the home screen is offered the app too, for its scanner (see
+  the Safari tab. The prompt says so, and only iOS sees it. On an iPhone or iPad, in any browser, it points to the
+  group's App Store app instead, when the group setting holds that app's link (`iphone_app_url`, NFR-DEP-12). An iPhone
+  or iPad already running it from the home screen is offered the app too, for its scanner (see
   [Native scanner](#native-scanner)), not its storage. A web page cannot tell whether the app is installed, and Safari's
   own app banner did not show for this unlisted app, so the prompt is one line linking to the App Store page, which says
   Open when the app is already there. Only the signed-in shell shows either, so a finder never does (NFR-DEP-13).

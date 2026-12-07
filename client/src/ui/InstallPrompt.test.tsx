@@ -5,6 +5,7 @@ import { InstallPrompt } from "./InstallPrompt";
 
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari";
 const IPAD = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile Safari";
+const MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15";
 const APP = "https://apps.example.com/app/id1";
 const ANDROID = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/125.0 Mobile Safari/537.36";
 
@@ -52,7 +53,7 @@ test("an iPhone is sent to the group's app when it has one (NFR-DEP-12)", () => 
   userAgent(IPHONE);
   render(<InstallPrompt appUrl={APP} />);
   expect(screen.getByRole("link", { name: "App Store" })).toHaveAttribute("href", APP);
-  expect(screen.getByText("There’s an iPhone app.")).toBeInTheDocument();
+  expect(screen.getByText("There’s an app for iPhone and iPad.")).toBeInTheDocument();
   expect(screen.queryByText(/Add to your home screen/)).not.toBeInTheDocument();
 });
 
@@ -60,14 +61,33 @@ test("the app suggestion has Not now, like the home-screen one", async () => {
   userAgent(IPHONE);
   render(<InstallPrompt appUrl={APP} />);
   await userEvent.click(screen.getByRole("button", { name: "Not now" }));
-  expect(screen.queryByText(/There’s an iPhone app/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/There’s an app for iPhone and iPad/)).not.toBeInTheDocument();
 });
 
-test("an iPad keeps the home-screen hint: the app is for iPhone only", () => {
+test("an iPad is sent to the group's app when it has one (NFR-DEP-12)", () => {
   userAgent(IPAD);
   render(<InstallPrompt appUrl={APP} />);
+  expect(screen.getByRole("link", { name: "App Store" })).toHaveAttribute("href", APP);
+});
+
+test("an iPad with no app link keeps the home-screen hint", () => {
+  userAgent(IPAD);
+  render(<InstallPrompt />);
   expect(screen.getByText(/Add to your home screen/)).toBeInTheDocument();
   expect(screen.queryByRole("link")).not.toBeInTheDocument();
+});
+
+test("iPadOS Safari, which reports a Mac with a touch screen, is sent to the app", () => {
+  vi.stubGlobal("navigator", { ...navigator, userAgent: MAC, maxTouchPoints: 5 });
+  render(<InstallPrompt appUrl={APP} />);
+  expect(screen.getByRole("link", { name: "App Store" })).toHaveAttribute("href", APP);
+});
+
+test("a real Mac is not asked", () => {
+  vi.stubGlobal("navigator", { ...navigator, userAgent: MAC, maxTouchPoints: 0 });
+  render(<InstallPrompt appUrl={APP} />);
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  expect(screen.queryByText(/Add to your home screen/)).not.toBeInTheDocument();
 });
 
 test("an iPhone with no app link, or a bad one, keeps the home-screen hint", () => {
@@ -92,7 +112,7 @@ test("an iPhone running from the home screen is offered the app too", () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("standalone"), media: query }));
   render(<InstallPrompt appUrl={APP} />);
   expect(screen.getByRole("link", { name: "App Store" })).toHaveAttribute("href", APP);
-  expect(screen.getByText(/There’s an iPhone app/)).toBeInTheDocument();
+  expect(screen.getByText(/There’s an app for iPhone and iPad/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Not now" })).toBeInTheDocument();
 });
 

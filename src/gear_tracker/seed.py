@@ -43,7 +43,7 @@ class Group(Section):
     contact: str = ""
     # Omitted means never flag (FR-OUT-14).
     overdue_days: Annotated[int, Field(ge=1)] | None = None
-    # The group's iPhone app (NFR-DEP-12). Omitted leaves what an Admin set; "" clears it.
+    # The group's iPhone and iPad app (NFR-DEP-12). Omitted leaves what an Admin set; "" clears it.
     iphone_app_url: HttpsUrlOrBlank = None
 
 

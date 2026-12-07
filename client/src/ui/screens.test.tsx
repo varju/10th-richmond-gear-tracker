@@ -698,11 +698,11 @@ test("the overdue period is one group setting; blank means never (FR-OUT-14)", a
   await waitFor(() => expect(inv.group(store.state).overdue_days ?? null).toBeNull());
 });
 
-test("an Admin sets the iPhone app link; it must be https, and blank clears it (NFR-DEP-12)", async () => {
+test("an Admin sets the App Store link; it must be https, and blank clears it (NFR-DEP-12)", async () => {
   navigate("/settings/group");
   mount();
   const user = userEvent.setup();
-  const link = screen.getByLabelText("iPhone app link");
+  const link = screen.getByLabelText("App Store link");
   // What the server refuses, the form refuses, so a save never bounces.
   for (const bad of ["http://apps.example.com/app/id1", "https:apps.example.com/x", "https:/apps.example.com/x"]) {
     await user.clear(link);

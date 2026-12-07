@@ -258,7 +258,7 @@ test("a finder on an iPhone sees no install or app suggestion, here or at sign-i
   navigate("/g/AAAAAAAAAA");
   mount();
   expect(await screen.findByRole("heading", { name: "10th Richmond" })).toBeInTheDocument();
-  const suggestion = () => screen.queryByText(/iPhone app|Add to your home screen|App Store/);
+  const suggestion = () => screen.queryByText(/app for iPhone|Add to your home screen|App Store/);
   expect(suggestion()).not.toBeInTheDocument();
 
   await userEvent.click(screen.getByRole("button", { name: "Sign in" }));

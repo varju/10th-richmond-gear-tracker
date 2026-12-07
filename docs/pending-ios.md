@@ -6,6 +6,7 @@ App changes since `ios-1.0.5-525` that reach iPhones only through the next relea
 
 What the app does differently.
 
+- **Settings** > General calls the app's link field **App Store link** and says it serves iPads as well as iPhones.
 - **Make this a counted stack…** also works on a name whose units are all unused, and folds them in; otherwise the page
   says which units are in the way.
 - **Open in audit log**, **Add QR code** and other buttons to another screen ask before dropping unsaved changes.
@@ -58,6 +59,7 @@ What the app does differently.
 
 ## Chores
 
+- The Scouter guide says an iPad installs the app from the **App Store** link too.
 - The Admin guide says a new email stops links already sent.
 - Coming back to the front, or window focus, re-reads the stored records before syncing, for the web's second tab.
 - The Admin guide says demoting or deactivating an Admin stops the links they made.

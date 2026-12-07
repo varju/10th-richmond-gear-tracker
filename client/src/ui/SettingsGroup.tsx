@@ -11,7 +11,7 @@ interface Props {
   store: Store;
 }
 
-/** Group name, address, contact, the overdue period, and the iPhone app's link. Admin only (FR-SET-*). */
+/** Group name, address, contact, the overdue period, and the App Store link. Admin only (FR-SET-*). */
 export function SettingsGroup({ store }: Props) {
   useStore(store);
 
@@ -118,7 +118,7 @@ function GroupForm({ store }: { store: Store }) {
         />
       </label>
       <label>
-        <span>iPhone app link</span>
+        <span>App Store link</span>
         <input
           type="url"
           value={appUrl}
@@ -134,8 +134,8 @@ function GroupForm({ store }: { store: Store }) {
         </p>
       )}
       <p className="muted small">
-        If the group has its own iPhone app, an iPhone’s browser points to it. Leave blank to keep the “Add to Home
-        Screen” hint.
+        If the group has its own iPhone and iPad app, an iPhone’s or iPad’s browser points to it. Leave blank to keep
+        the “Add to Home Screen” hint.
       </p>
       <button className="small" type="button" onClick={save} disabled={!dirty || appUrlBad}>
         Save group

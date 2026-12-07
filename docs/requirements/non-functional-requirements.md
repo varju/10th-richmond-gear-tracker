@@ -37,7 +37,7 @@ often than a phone because it is opened less often. Design for the phones people
 | NFR-DEP-16 | Should   | The server records the client version each device last used.                                                                                                                                                                                                                                |
 | NFR-DEP-08 | Could    | Runs on a small box on site with no internet at all, syncing when it gets a connection.                                                                                                                                                                                                     |
 | NFR-DEP-11 | Could    | Also installs from the App Store as an unlisted app that wraps the same web client. The browser stays the baseline: nothing works only in the wrapper.                                                                                                                                      |
-| NFR-DEP-12 | Could    | An iPhone using the web client, in a browser or from its home screen, is offered a link to the group's app (NFR-DEP-11) when the deployment sets one.                                                                                                                                       |
+| NFR-DEP-12 | Could    | An iPhone or iPad using the web client, in a browser or from its home screen, is offered a link to the group's app (NFR-DEP-11) when the deployment sets one.                                                                                                                               |
 
 ## 2. Usability (USE)
 

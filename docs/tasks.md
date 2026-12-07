@@ -109,18 +109,6 @@ print job reports an error. A synchronous refusal also has no explicit path to s
 Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
 [error UI](../client/src/ui/Users.tsx).
 
-### Send iPads to the app
-
-Feature. The App Store has an iPad build, so offer it to iPads as to iPhones (NFR-DEP-12).
-
-- `client/src/lib/install.ts`: `isIos()` also matches iPadOS Safari, which reports `Macintosh` with
-  `maxTouchPoints > 1`. Replace `isIphone()` with one that is true for iPhone and iPad, not iPod.
-- `InstallPrompt.tsx`: "There’s an iPhone app." becomes wording that fits both. Keep a test that an iPad with no link
-  sees the home-screen hint.
-- Say iPhone or iPad in NFR-DEP-12, the architecture install notes, the Scouter guide's "Install it", the
-  `SettingsGroup.tsx` help text, `docs/deploy.md` and the `iphone_app_url` comment in `inventory.ts`. Fix the
-  `iPhone app` regex in the finder test in `App.test.tsx`. Keep the field name.
-
 ### Tidy the desk inventory's filter bar
 
 Feature. The desk **Inventory** screen opens with six labelled boxes reading "Any", two checkboxes, two buttons and a

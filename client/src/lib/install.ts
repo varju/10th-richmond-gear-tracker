@@ -11,16 +11,21 @@ export function isInstalled(): boolean {
 
 /** The only platform with the 7-day clearing, so the only one the install nag is for. */
 export function isIos(): boolean {
-  return /iPhone|iPad|iPod/.test(navigator.userAgent);
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) || isIpadOs();
 }
 
-/** The iPhone app is for iPhone only, so an iPad is not sent to it (NFR-DEP-12). Any iPhone browser clears storage. */
-export function isIphone(): boolean {
-  return /iPhone/.test(navigator.userAgent);
+/** iPadOS Safari reports a Mac; a real Mac has no multi-touch. */
+function isIpadOs(): boolean {
+  return /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+}
+
+/** The App Store app runs on iPhone and iPad, not iPod (NFR-DEP-12). */
+export function isIphoneOrIpad(): boolean {
+  return /iPhone|iPad/.test(navigator.userAgent) || isIpadOs();
 }
 
 /**
- * The server's rule for the iPhone app link, the same pattern as events.HTTPS_LINK: https://, in any case, a host,
+ * The server's rule for the App Store link, the same pattern as events.HTTPS_LINK: https://, in any case, a host,
  * and no spaces or control characters. Not a URL parser: the server's would disagree at the edges.
  */
 // oxlint-disable-next-line no-control-regex
