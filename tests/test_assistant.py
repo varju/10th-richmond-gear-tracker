@@ -1618,6 +1618,15 @@ def test_anyone_adds_a_category_and_a_repeat_name_returns_the_first(tools):
         assistant.rename_category(first["category_id"], "Burners")
 
 
+def test_a_category_name_with_a_semicolon_is_refused(admin_tools):
+    with pytest.raises(BadRequest, match="semicolon"):
+        assistant.add_category("Pots; pans")
+    with pytest.raises(BadRequest, match="semicolon"):
+        assistant.rename_category(admin_tools["tents_cat"], "Tents; shelters")
+    names = [c["name"] for c in assistant.list_categories()["categories"]]
+    assert "Pots; pans" not in names and "Tents; shelters" not in names
+
+
 # --- pools (FR-INV-34 to FR-INV-36, FR-OUT-22 to FR-OUT-24, FR-MCP-08) -----------------------------
 
 

@@ -594,6 +594,61 @@ test("an Admin adds a category in Settings and it appears (FR-SET-07)", async ()
   expect(screen.getByLabelText("New category")).toHaveValue("");
 });
 
+test("Settings refuses a category name with a semicolon, adding or renaming (FR-SET-20)", async () => {
+  await fixture();
+  await act.createCategory(store, "Camp kitchen");
+  navigate("/settings/categories");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("New category"), "Pots; pans{Enter}");
+  expect(await screen.findByRole("alert")).toHaveTextContent("semicolon");
+  expect(inv.categories(store.state).map((c) => c.name)).toEqual(["Camp kitchen"]);
+
+  await user.click(screen.getByRole("button", { name: "Rename Camp kitchen" }));
+  await user.type(screen.getByLabelText("New name for Camp kitchen"), ";");
+  await user.click(screen.getByRole("button", { name: "Save Camp kitchen" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("semicolon");
+  expect(inv.categories(store.state).map((c) => c.name)).toEqual(["Camp kitchen"]);
+});
+
+test("leaving with a refused category name typed cannot Save, so the draft is not lost (FR-SET-20)", async () => {
+  await fixture();
+  navigate("/settings/categories");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("New category"), "Pots; pans");
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  const dialog = await screen.findByRole("alertdialog");
+  expect(within(dialog).getByRole("button", { name: "Save" })).toBeDisabled();
+  await user.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+  expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+});
+
+test("a semicolon error clears when the name is edited (FR-SET-20)", async () => {
+  await fixture();
+  navigate("/settings/categories");
+  mount();
+  const user = userEvent.setup();
+  await user.type(screen.getByLabelText("New category"), "Pots; pans{Enter}");
+  expect(await screen.findByRole("alert")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("New category"), "x");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+test("New category on the item form refuses a semicolon (FR-SET-20)", async () => {
+  await fixture();
+  navigate("/items/new");
+  mount();
+  const user = userEvent.setup();
+  await openCategories(user);
+  await user.click(screen.getByRole("button", { name: "New category…" }));
+  await user.type(screen.getByLabelText("New category"), "Pots; pans");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("semicolon");
+  expect(inv.categories(store.state)).toEqual([]);
+});
+
 test("deleting a category in use asks first and says how many items lose it (FR-SET-12)", async () => {
   const f = await fixture();
   const camp = await act.createCategory(store, "Camp kitchen");

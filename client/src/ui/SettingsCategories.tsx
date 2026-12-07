@@ -1,4 +1,4 @@
-import { createCategory, deleteCategory, renameCategory } from "../lib/actions";
+import { categoryNameError, createCategory, deleteCategory, renameCategory } from "../lib/actions";
 import { categories, categoryItems } from "../lib/inventory";
 import type { Store } from "../lib/store";
 import { useStore } from "../useStore";
@@ -32,6 +32,7 @@ export function SettingsCategories({ store }: Props) {
         onAdd={(name) => createCategory(store, name)}
         onRename={(id, name) => renameCategory(store, id, name)}
         onDelete={(id) => deleteCategory(store, id)}
+        nameError={categoryNameError}
         inUse={(id) => categoryItems(store.state, id).length}
       />
     </Page>

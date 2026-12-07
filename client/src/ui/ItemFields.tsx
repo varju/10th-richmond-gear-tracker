@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { RefObject } from "react";
-import { createCategory, type ItemInput } from "../lib/actions";
+import { categoryNameError, createCategory, type ItemInput } from "../lib/actions";
 import { activeUsers, categories, subLocations } from "../lib/inventory";
 import { HomeSelect } from "./HomeSelect";
 import type { Store } from "../lib/store";
@@ -65,6 +65,7 @@ export function ItemFields({ store, values, onChange, nameRef, generic }: Props)
   const cats = categories(state);
   const [addingCategory, setAddingCategory] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const tickedIds = values.category_ids ?? [];
   const tickedNames = cats.filter((c) => tickedIds.includes(c.id)).map((c) => c.name);
 
@@ -73,6 +74,9 @@ export function ItemFields({ store, values, onChange, nameRef, generic }: Props)
     const name = newCategoryName.trim();
     if (!name) return;
     const existing = cats.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    const refused = existing ? null : categoryNameError(name);
+    setCategoryError(refused);
+    if (refused) return;
     const id = existing ? existing.id : await createCategory(store, name);
     const ids = values.category_ids ?? [];
     if (!ids.includes(id)) set({ category_ids: [...ids, id] });
@@ -124,7 +128,10 @@ export function ItemFields({ store, values, onChange, nameRef, generic }: Props)
                 aria-label="New category"
                 placeholder="New category"
                 value={newCategoryName}
-                onChange={(e) => setNewCategoryName(e.target.value)}
+                onChange={(e) => {
+                  setNewCategoryName(e.target.value);
+                  setCategoryError(null);
+                }}
                 onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void addCategory())}
                 autoComplete="off"
                 autoFocus
@@ -143,10 +150,16 @@ export function ItemFields({ store, values, onChange, nameRef, generic }: Props)
                 onClick={() => {
                   setAddingCategory(false);
                   setNewCategoryName("");
+                  setCategoryError(null);
                 }}
               >
                 Cancel
               </button>
+              {categoryError && (
+                <p className="error" role="alert">
+                  {categoryError}
+                </p>
+              )}
             </div>
           ) : (
             <button className="small" type="button" onClick={() => setAddingCategory(true)}>

@@ -49,6 +49,7 @@ What the app does differently.
 - The **Audit log** loads again when the device comes back online or a sync succeeds, instead of staying on its error.
 - Changing an item's categories records which were added and removed, so a category another phone added or removed
   meanwhile stays.
+- A category name with a semicolon is refused when added or renamed.
 
 ## Chores
 

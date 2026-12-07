@@ -3029,6 +3029,7 @@ def add_category(name: str) -> dict[str, Any]:
     """Define a group of similar gear (FR-SET-07). Anyone signed in, as in the item editor.
 
     A name already in use, whatever its case, returns that category rather than making a second one.
+    A new name cannot contain a semicolon (FR-SET-20).
     """
     with _open() as (conn, who):
         name = name.strip()
@@ -3037,13 +3038,15 @@ def add_category(name: str) -> dict[str, Any]:
         for cat in views.categories(_state(conn)):
             if str(cat.get("name", "")).lower() == name.lower():
                 return {"category_id": cat["id"], "name": cat["name"]}
+        if ";" in name:
+            raise BadRequest("a category name cannot contain a semicolon")
         category_id = new_ulid()
         _push(conn, who, [_draft("category", category_id, "created", {"name": name})])
         return {"category_id": category_id, "name": name}
 
 
 def rename_category(category_id: str, name: str) -> dict[str, Any]:
-    """Admins only."""
+    """Admins only. The name cannot contain a semicolon (FR-SET-20)."""
     with _open() as (conn, who):
         accounts._require_admin(who)
         state = _state(conn)
@@ -3052,6 +3055,8 @@ def rename_category(category_id: str, name: str) -> dict[str, Any]:
             raise NotFound(f"no category with id {category_id}")
         if not name.strip():
             raise BadRequest("a category needs a name")
+        if ";" in name:
+            raise BadRequest("a category name cannot contain a semicolon")
         drafts = [
             _draft("category", category_id, "field_changed", {"field": f, "value": v, "old": o})
             for f, v, o in _changes(cat, {"name": name.strip()})

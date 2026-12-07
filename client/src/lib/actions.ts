@@ -596,6 +596,10 @@ export async function deleteLocation(store: Store, id: string): Promise<void> {
 
 // --- categories ------------------------------------------------------------------
 
+/** The CSV export joins an item's categories with `; ` (FR-SET-20). */
+export const categoryNameError = (name: string): string | null =>
+  name.includes(";") ? "A category name cannot contain a semicolon." : null;
+
 export const createCategory = (store: Store, name: string) => created(store, "category", { name: name.trim() });
 export const renameCategory = (store: Store, id: string, name: string) =>
   changed(store, "category", id, { name: name.trim() });

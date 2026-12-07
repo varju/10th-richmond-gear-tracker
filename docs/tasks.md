@@ -51,15 +51,6 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
-### A category name with a semicolon splits on CSV re-import
-
-Bug. Export joins an item's category names with `; ` and import splits the cell on `;`, so a name containing `;` comes
-back as two new categories.
-
-**Considered:** refuse `;` in category names when they are created or renamed.
-
-Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
-
 ### CSV import picks one of two categories with the same name
 
 Bug. Import maps names to ids keeping one id per name. Two phones offline can each create a category with the same name,

@@ -356,6 +356,15 @@ def test_an_unknown_category_name_in_the_cell_is_created(db):
     assert sorted(after["item"]["tarp"]["category_ids"]) == sorted(["cat-1", boats_id])
 
 
+def test_a_new_category_name_from_a_cell_never_holds_a_semicolon(db):
+    """A cell splits on `;`, so no name it makes can break FR-SET-20."""
+    text = make_csv(["id", "category"], [["tarp", "Pots;pans"]])
+
+    plan = inventory_csv.plan(seeded(db), text)
+
+    assert sorted(plan.new_categories) == ["Pots", "pans"]
+
+
 # --- plan: adds --------------------------------------------------------------------------
 
 

@@ -17,10 +17,12 @@ interface Props {
   onDelete: (id: string) => Promise<unknown>;
   /** How many items lose this name when it is deleted. Above 0, Delete asks first. */
   inUse?: (id: string) => number;
+  /** A reason the name is refused, shown instead of adding or renaming. */
+  nameError?: (name: string) => string | null;
 }
 
 /** Locations and categories: a list of names to add to, rename, or delete (FR-SET-02, FR-SET-05, FR-SET-12). */
-export function NameList({ noun, items, onAdd, onRename, onDelete, inUse }: Props) {
+export function NameList({ noun, items, onAdd, onRename, onDelete, inUse, nameError }: Props) {
   const [adding, setAdding] = useState("");
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,10 +31,10 @@ export function NameList({ noun, items, onAdd, onRename, onDelete, inUse }: Prop
 
   // A name typed but not added, or a rename not saved, is a draft; leaving asks first.
   const original = editing ? items.find((n) => n.id === editing.id)?.name : undefined;
-  useUnsaved(adding.trim() !== "", { save: () => add().then(() => true) });
+  useUnsaved(adding.trim() !== "", { save: add, canSave: !nameError?.(adding) });
   useUnsaved(editing !== null && editing.name.trim() !== original, {
-    save: () => rename().then(() => true),
-    canSave: Boolean(editing?.name.trim()),
+    save: rename,
+    canSave: Boolean(editing?.name.trim()) && !nameError?.(editing?.name ?? ""),
   });
 
   async function remove(id: string) {
@@ -45,16 +47,24 @@ export function NameList({ noun, items, onAdd, onRename, onDelete, inUse }: Prop
     }
   }
 
-  async function add() {
-    if (!adding.trim()) return;
+  async function add(): Promise<boolean> {
+    if (!adding.trim()) return true;
+    const refused = nameError?.(adding);
+    setError(refused ?? null);
+    if (refused) return false;
     await onAdd(adding);
     setAdding("");
+    return true;
   }
 
-  async function rename() {
-    if (!editing || !editing.name.trim()) return;
+  async function rename(): Promise<boolean> {
+    if (!editing || !editing.name.trim()) return true;
+    const refused = nameError?.(editing.name);
+    setError(refused ?? null);
+    if (refused) return false;
     await onRename(editing.id, editing.name);
     setEditing(null);
+    return true;
   }
 
   return (
@@ -66,14 +76,24 @@ export function NameList({ noun, items, onAdd, onRename, onDelete, inUse }: Prop
               <input
                 aria-label={`New name for ${n.name}`}
                 value={editing.name}
-                onChange={(e) => setEditing({ id: n.id, name: e.target.value })}
+                onChange={(e) => {
+                  setEditing({ id: n.id, name: e.target.value });
+                  setError(null);
+                }}
                 onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void rename())}
                 autoFocus
               />
               <button className="small" type="button" onClick={rename} aria-label={`Save ${n.name}`}>
                 Save
               </button>
-              <button className="small" type="button" onClick={() => setEditing(null)}>
+              <button
+                className="small"
+                type="button"
+                onClick={() => {
+                  setEditing(null);
+                  setError(null);
+                }}
+              >
                 Cancel
               </button>
             </li>
@@ -83,7 +103,10 @@ export function NameList({ noun, items, onAdd, onRename, onDelete, inUse }: Prop
               <button
                 className="small"
                 type="button"
-                onClick={() => setEditing({ id: n.id, name: n.name })}
+                onClick={() => {
+                  setError(null);
+                  setEditing({ id: n.id, name: n.name });
+                }}
                 aria-label={`Rename ${n.name}`}
               >
                 Rename
@@ -116,7 +139,10 @@ export function NameList({ noun, items, onAdd, onRename, onDelete, inUse }: Prop
           aria-label={`New ${noun}`}
           placeholder={`New ${noun}`}
           value={adding}
-          onChange={(e) => setAdding(e.target.value)}
+          onChange={(e) => {
+            setAdding(e.target.value);
+            setError(null);
+          }}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), void add())}
           autoComplete="off"
         />
