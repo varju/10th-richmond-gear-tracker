@@ -436,6 +436,15 @@ def test_push_from_the_wrong_device_is_refused_whole(db):
         push(db, ALICE, batch(BOB, own(ALICE)), now=T0)
 
 
+def test_push_from_an_assistant_session_is_refused(db):
+    assistant = Principal(user_id="alice", device_id="mcp-01ABC")
+
+    with pytest.raises(Forbidden, match="assistant"):
+        push(db, assistant, batch(assistant, own(assistant)), now=T0)
+
+    assert db.execute("SELECT count(*) FROM events").fetchone()[0] == 0
+
+
 @pytest.mark.parametrize(
     "body",
     [

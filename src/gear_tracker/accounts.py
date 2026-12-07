@@ -35,7 +35,7 @@ from gear_tracker.errors import (
     ResetUsed,
     Unauthorized,
 )
-from gear_tracker.events import SERVER_DEVICE, NonEmpty, Strict, now_ms
+from gear_tracker.events import ASSISTANT_PREFIX, SERVER_DEVICE, NonEmpty, Strict, now_ms
 from gear_tracker.sync import Principal
 from gear_tracker.ulid import new_ulid
 
@@ -48,9 +48,6 @@ DAY_MS = 24 * 3_600_000
 
 LINK_TTL_MS = 7 * DAY_MS
 """An invite or reset link that has not been used in a week is dead. Sessions never expire; links do."""
-
-ASSISTANT_PREFIX = "mcp-"
-"""What makes a device_id an assistant's, not an ordinary device's (FR-MCP-02). The client reads the same prefix."""
 
 SEEN_EVERY_MS = DAY_MS
 """How stale a session's last_seen_at may get before a request rewrites it (NFR-DEP-16)."""

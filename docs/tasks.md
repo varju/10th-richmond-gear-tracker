@@ -59,15 +59,6 @@ Bug. An import writes each item's `category_ids` as a whole list, so it undoes a
 
 Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
 
-### An assistant's token can push through sync
-
-Bug. `push` never refuses a principal whose device ID starts with `mcp-`. An assistant's token can push events, and its
-`device_seq` can clash with the server-numbered writes the assistant endpoint makes for that device.
-
-**Considered:** refuse such principals in `push`.
-
-Code: [`push`](../src/gear_tracker/sync.py).
-
 ### A late check-out's own gear can clash on the added days
 
 Bug. The end date moves out before the gear being checked out joins the event, so the clash check never counts that
@@ -270,7 +261,7 @@ Code: [`join`](../src/gear_tracker/accounts.py).
 
 ### Assistant mail can go out before its transaction commits
 
-Bug. `assistant._push` wraps `sync.push`, so `_notify` runs before the outer `COMMIT`. A failed `COMMIT` leaves mail
+Bug. `assistant._push` wraps `sync.accept`, so `_notify` runs before the outer `COMMIT`. A failed `COMMIT` leaves mail
 about a rolled-back ticket.
 
 **Considered:** none yet.

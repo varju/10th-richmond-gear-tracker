@@ -9,7 +9,7 @@ whose `device_id` is `mcp-<ulid>`. It authenticates through the same
 is revoked like a lost device (FR-USR-14).
 
 **A write is a push.** A tool builds events with that device_id and a
-`device_seq` the server keeps per assistant, then hands them to `sync.push`. So
+`device_seq` the server keeps per assistant, then hands them to `sync.accept`. So
 the entity rules, validation, attribution and drift checks all apply, and
 history reads "this Scouter, via the assistant". There is no second write path.
 
@@ -216,7 +216,7 @@ def _push(conn: sqlite3.Connection, who: Principal, drafts: list[dict[str, Any]]
             }
             for offset, draft in enumerate(drafts)
         ]
-        result = sync.push(conn, who, {"device_id": who.device_id, "client_time": now, "events": batch}, now)
+        result = sync.accept(conn, who, {"device_id": who.device_id, "client_time": now, "events": batch}, now)
         if not conn.in_transaction:
             raise Unavailable(sync.BUSY)
         if result["rejected"]:

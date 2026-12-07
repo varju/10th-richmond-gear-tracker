@@ -118,6 +118,13 @@ def retryable(exc: BaseException) -> bool:
 
 
 def push(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | None = None) -> dict[str, Any]:
+    """`accept` for a device's own sync. An assistant's events arrive through `accept` from its endpoint."""
+    if principal.device_id.startswith(events.ASSISTANT_PREFIX):
+        raise Forbidden("an assistant writes through its own endpoint")
+    return accept(conn, principal, body, now)
+
+
+def accept(conn: sqlite3.Connection, principal: Principal, body: Any, now: int | None = None) -> dict[str, Any]:
     """Take a batch of events from one device. Idempotent on event id, so a resend after a 503 is safe.
 
     A deactivated account is still allowed here, and only here (FR-OFF-06).

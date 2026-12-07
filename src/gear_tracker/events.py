@@ -889,6 +889,9 @@ def append(conn: sqlite3.Connection, incoming: Any, received_at: int | None = No
 SERVER_DEVICE = "server"
 """device_id for events the server originates itself, such as an Admin inviting a user."""
 
+ASSISTANT_PREFIX = "mcp-"
+"""What makes a device_id an assistant's, not an ordinary device's (FR-MCP-02). The client reads the same prefix."""
+
 
 def append_server(
     conn: sqlite3.Connection,

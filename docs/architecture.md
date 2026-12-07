@@ -1042,9 +1042,9 @@ the server must not hand out numbers alongside it. No OAuth until a client force
 
 **A write is a push.** A tool call builds events server-side with the session's `device_id` and a `device_seq` the
 server keeps per MCP device in a `device_seq:<device_id>` meta row, seeded from the log. It reserves the numbers and
-pushes the batch in one write transaction, so a tool call stores all its events or none. Through `sync.push`, the entity
-rules, validation, attribution, and drift checks all apply, and history reads "this Scouter, via the assistant". There
-is no second write path.
+pushes the batch in one write transaction, so a tool call stores all its events or none. Through `sync.accept`, the
+entity rules, validation, attribution, and drift checks all apply, and history reads "this Scouter, via the assistant".
+There is no second write path, and `/sync/push` refuses an `mcp-` device.
 
 **A read is derived state.** Tools read what `bootstrap` already serves, plus recent movements for one item. The readers
 live in `views.py`, a Python twin of the client's `inventory`, `reservations`, `reports` and `repairs` modules.
