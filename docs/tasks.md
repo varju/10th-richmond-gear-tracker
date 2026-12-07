@@ -104,15 +104,6 @@ Bug. A whole VEVENT with STATUS:CANCELLED still shows all its dates.
 
 Code: [`parse_ics`](../src/gear_tracker/calendars.py).
 
-### A calendar event's cancelled dates can stay
-
-Bug. `_occurrences` matches EXDATE by equality, so a UTC EXDATE on a floating start, or a date-only EXDATE on a timed
-start, never cancels the occurrence.
-
-**Considered:** normalize EXDATE values to the occurrence's frame before comparing.
-
-Code: [`_occurrences`](../src/gear_tracker/calendars.py).
-
 ### Native printing hides errors
 
 Bug. The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion

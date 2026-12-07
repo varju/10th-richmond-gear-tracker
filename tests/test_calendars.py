@@ -201,6 +201,74 @@ def test_an_exdate_drops_an_rdate():
     assert [e["starts"] for e in found] == ["2026-04-01"]
 
 
+def _weekly(uid: str, start: str, exdate: str, count: int = 2) -> list[str]:
+    text = _ics(_event(uid, start, f"RRULE:FREQ=WEEKLY;COUNT={count}", exdate))
+    return [e["starts"] for e in calendars.parse_ics(text, NOW)]
+
+
+def test_a_utc_exdate_cancels_a_floating_occurrence():
+    assert _weekly("ex1", "DTSTART:20260401T190000", "EXDATE:20260409T020000Z") == ["2026-04-01"]
+
+
+def test_a_floating_exdate_cancels_a_zoned_occurrence():
+    start = "DTSTART;TZID=America/Vancouver:20260401T190000"
+    assert _weekly("ex2", start, "EXDATE:20260408T190000") == ["2026-04-01"]
+
+
+def test_a_date_exdate_cancels_a_timed_occurrence_on_that_local_day():
+    assert _weekly("ex3", "DTSTART:20260401T190000", "EXDATE;VALUE=DATE:20260408") == ["2026-04-01"]
+
+
+def test_a_date_exdate_cancels_a_zoned_occurrence():
+    start = "DTSTART;TZID=America/Vancouver:20260401T190000"
+    assert _weekly("ex4", start, "EXDATE;VALUE=DATE:20260408") == ["2026-04-01"]
+
+
+def test_a_broken_exdate_is_skipped():
+    assert _weekly("ex5", "DTSTART:20260401T190000", "EXDATE:garbage") == ["2026-04-01", "2026-04-08"]
+
+
+def test_a_utc_exdate_cancels_an_rdate_in_another_frame():
+    text = _ics(_event("ex6", "DTSTART:20260401T190000", "RDATE:20260408T190000", "EXDATE:20260409T020000Z"))
+    assert [e["starts"] for e in calendars.parse_ics(text, NOW)] == ["2026-04-01"]
+
+
+def test_a_zoned_midnight_exdate_on_an_all_day_event_cancels_that_date():
+    start = "DTSTART;VALUE=DATE:20260401"
+    assert _weekly("ex7", start, "EXDATE:20260408T000000Z") == ["2026-04-01"]
+
+
+def test_a_period_exdate_counts_as_its_start():
+    start = "DTSTART:20260401T190000"
+    assert _weekly("ex8", start, "EXDATE;VALUE=PERIOD:20260408T190000/PT1H") == ["2026-04-01"]
+
+
+def test_a_date_exdate_cancels_a_local_evening_occurrence_of_a_utc_start():
+    assert _weekly("ex9", "DTSTART:20260402T020000Z", "EXDATE;VALUE=DATE:20260401") == ["2026-04-08"]
+
+
+def test_a_date_exdate_cancels_every_occurrence_that_day():
+    text = _ics(
+        _event(
+            "ex10",
+            "DTSTART:20260401T090000",
+            "RRULE:FREQ=DAILY;COUNT=4;BYHOUR=9,19",
+            "EXDATE;VALUE=DATE:20260401",
+        )
+    )
+    assert [e["starts"] for e in calendars.parse_ics(text, NOW)] == ["2026-04-02", "2026-04-02"]
+
+
+def test_an_exdate_on_the_start_of_an_unreadable_rule_drops_it():
+    text = _ics(_event("ex11", "DTSTART:20260401T190000", "RRULE:FREQ=BOGUS", "EXDATE:20260401T190000"))
+    assert calendars.parse_ics(text, NOW) == []
+
+
+def test_an_exdate_on_a_single_event_drops_it():
+    text = _ics(_event("ex12", "DTSTART:20260401T190000", "EXDATE:20260401T190000"))
+    assert calendars.parse_ics(text, NOW) == []
+
+
 def test_a_broken_rdate_is_skipped():
     text = _ics(_event("rd4", "DTSTART:20260401T190000", "RDATE:garbage"))
     found = calendars.parse_ics(text, NOW)
@@ -213,10 +281,28 @@ def test_a_period_rdate_counts_as_its_start():
     assert [e["starts"] for e in found] == ["2026-04-01", "2026-04-08"]
 
 
-def test_a_utc_rdate_on_an_all_day_event_lands_on_the_local_day():
+def test_a_utc_rdate_on_an_all_day_event_lands_on_the_day_as_written():
     text = _ics(_event("rd6", "DTSTART;VALUE=DATE:20260401", "RDATE:20260409T030000Z"))
     found = calendars.parse_ics(text, NOW)
-    assert [e["starts"] for e in found] == ["2026-04-01", "2026-04-08"]
+    assert [e["starts"] for e in found] == ["2026-04-01", "2026-04-09"]
+
+
+def test_an_exdate_cancels_an_rdate_on_an_all_day_event():
+    text = _ics(_event("rd8", "DTSTART;VALUE=DATE:20260401", "RDATE:20260409T020000Z", "EXDATE:20260409T020000Z"))
+    assert [e["starts"] for e in calendars.parse_ics(text, NOW)] == ["2026-04-01"]
+
+
+def test_a_date_exdate_is_in_the_zone_of_a_zoned_start():
+    start = "DTSTART;TZID=Europe/London:20260401T060000"
+    assert _weekly("ex13", start, "EXDATE;VALUE=DATE:20260408") == ["2026-03-31"]
+
+
+def test_an_override_ignores_exdate():
+    text = _ics(
+        _event("ov", "DTSTART:20260401T190000", "RRULE:FREQ=WEEKLY;COUNT=2"),
+        _event("ov", "DTSTART:20260408T200000", "RECURRENCE-ID:20260408T190000", "EXDATE:20260408T200000"),
+    )
+    assert [e["starts"] for e in calendars.parse_ics(text, NOW)] == ["2026-04-01", "2026-04-08"]
 
 
 def test_a_running_multi_day_event_with_an_rdate_is_kept():

@@ -218,19 +218,6 @@ def _duration(dtstart: Any, dtend: Any | None) -> timedelta | None:
     return dtend - dtstart
 
 
-def _exdates(component: Any) -> set[Any]:
-    raw = component.get("exdate")
-    if raw is None:
-        return set()
-    lists = raw if isinstance(raw, list) else [raw]
-    out: set[Any] = set()
-    for entry in lists:
-        for item in getattr(entry, "dts", [entry]):
-            value = getattr(item, "dt", item)
-            out.add(value)
-    return out
-
-
 def _in_frame(value: Any, start: datetime, all_day: bool, as_written: bool = False) -> datetime:
     """A date or datetime in the start's frame: zoned, floating or all-day.
 
@@ -246,6 +233,33 @@ def _in_frame(value: Any, start: datetime, all_day: bool, as_written: bool = Fal
     if start.tzinfo is None and value.tzinfo is not None:
         return value.astimezone(ZONE).replace(tzinfo=None)
     return value
+
+
+def _exdates(component: Any, start: datetime, all_day: bool) -> tuple[set[datetime], set[date]]:
+    """EXDATE values: instants in the start's frame, and the days a date-only value on a timed start cancels.
+
+    A PERIOD counts as its start.
+    """
+    raw = component.get("exdate")
+    instants: set[datetime] = set()
+    days: set[date] = set()
+    if raw is None:
+        return instants, days
+    for entry in raw if isinstance(raw, list) else [raw]:
+        try:
+            items = list(getattr(entry, "dts", [entry]))
+        except ValueError:
+            logger.warning("could not parse an EXDATE; skipping it")
+            continue
+        for item in items:
+            value = getattr(item, "dt", item)
+            if isinstance(value, tuple):
+                value = value[0]
+            if not all_day and not isinstance(value, datetime):
+                days.add(value)
+            else:
+                instants.add(_in_frame(value, start, all_day, as_written=all_day))
+    return instants, days
 
 
 def _rdates(component: Any, start: datetime, all_day: bool) -> list[datetime]:
@@ -264,7 +278,7 @@ def _rdates(component: Any, start: datetime, all_day: bool) -> list[datetime]:
             value = getattr(item, "dt", item)
             if isinstance(value, tuple):
                 value = value[0]
-            value = _in_frame(value, start, all_day)
+            value = _in_frame(value, start, all_day, as_written=all_day)
             out.append(value)
     return out
 
@@ -311,9 +325,19 @@ def _occurrences(
     all_day = isinstance(dtstart, date) and not isinstance(dtstart, datetime)
     start_dt = datetime.combine(dtstart, datetime.min.time()) if all_day else dtstart
     skipped = {_in_frame(value, start_dt, all_day, as_written=True) for value in replaced}
-    single = [] if start_dt in skipped else [(dtstart, end_of(dtstart))]
-
     is_override = "recurrence-id" in component
+    exdates, exdays = (set(), set()) if is_override else _exdates(component, start_dt, all_day)
+    zone = start_dt.tzinfo
+    own_zone = zone if zone is not None and zone != UTC and getattr(zone, "key", None) != "UTC" else None
+
+    def cancelled(occurrence: datetime) -> bool:
+        if occurrence in exdates or occurrence in skipped or all_day:
+            return occurrence in exdates or occurrence in skipped
+        day = occurrence.astimezone(own_zone).date() if own_zone else _local_date(occurrence)
+        return day in exdays
+
+    single = [] if cancelled(start_dt) else [(dtstart, end_of(dtstart))]
+
     rrule_prop = None if is_override else component.get("rrule")
     if rrule_prop is None and (is_override or component.get("rdate") is None):
         return single
@@ -346,12 +370,11 @@ def _occurrences(
     between_end = datetime.combine(window_end + pad, datetime.min.time())
     if aware:
         between_start, between_end = between_start.replace(tzinfo=UTC), between_end.replace(tzinfo=UTC)
-    exdates = _exdates(component)
 
     out: list[tuple[Any, Any]] = []
     for occurrence in rule.between(between_start, between_end, inc=True):
         start = occurrence.date() if all_day else occurrence
-        if start in exdates or occurrence in exdates or occurrence in skipped:
+        if cancelled(occurrence):
             continue
         out.append((start, end_of(start)))
     return out
