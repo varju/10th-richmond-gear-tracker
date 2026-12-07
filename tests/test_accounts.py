@@ -194,6 +194,15 @@ def test_a_device_cannot_call_itself_the_server(db, admin):
         )
 
 
+def test_a_device_cannot_pass_for_the_assistant(db, admin):
+    with pytest.raises(BadRequest):
+        accounts.sign_in(
+            db,
+            SignIn(email="alex@example.org", password="correct horse", device_id=accounts.ASSISTANT_PREFIX + "x"),
+            now=T0,
+        )
+
+
 def test_a_refused_device_is_not_counted_as_a_wrong_password(db, admin):
     body = SignIn(email="alex@example.org", password="correct horse", device_id=SERVER_DEVICE)
     for _ in range(accounts.LOCK_AFTER):
@@ -956,6 +965,18 @@ def make_join_link(db, admin, expiry_days=7, label="", now=T0):
 def use_join_link(db, token, name="Bea", email="bea@example.org", password="battery staple", device="phone-b", now=T0):
     body = accounts.Join(link=token, name=name, email=email, password=password, device_id=device)
     return accounts.join(db, body, now=now)
+
+
+def test_a_redeem_cannot_pass_for_the_assistant(db, admin):
+    _, token = invite(db, admin)
+    with pytest.raises(BadRequest):
+        join(db, token, device=accounts.ASSISTANT_PREFIX + "x")
+
+
+def test_a_join_cannot_pass_for_the_assistant(db, admin):
+    made = make_join_link(db, admin, now=T0)
+    with pytest.raises(BadRequest):
+        use_join_link(db, made["token"], device=accounts.ASSISTANT_PREFIX + "x")
 
 
 def test_an_admin_creates_a_join_link_and_lists_it(db, admin):

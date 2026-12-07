@@ -1019,7 +1019,8 @@ is the credential.
 
 User changes come only through the accounts API, never as events pushed from a device. That is where the last-Admin rule
 (FR-USR-03) and the role check live, and it is why they hold. Events the server originates carry `device_id = "server"`
-and their own `device_seq`, under the same rules as any phone.
+and their own `device_seq`, under the same rules as any phone. A sign-in, join or redeem refuses `server` and any ID
+starting `mcp-` (the assistant's) as a device ID.
 
 ## Assistant access (MCP)
 

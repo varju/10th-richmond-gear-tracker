@@ -51,14 +51,14 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
-### A device ID can pass for the assistant's
+### An assistant's token can push through sync
 
-Bug. `_check_device` refuses only `server`. A sign-in or join with a device ID starting `mcp-` gets a session the
-assistant endpoint accepts as its own, so the server numbers that device's events and the app lists it as an assistant.
+Bug. `push` never refuses a principal whose device ID starts with `mcp-`. An assistant's token can push events, and its
+`device_seq` can clash with the server-numbered writes the assistant endpoint makes for that device.
 
-**Considered:** refuse the assistant prefix in `_check_device` too.
+**Considered:** refuse such principals in `push`.
 
-Code: [`_check_device`](../src/gear_tracker/accounts.py), [assistant sessions](../src/gear_tracker/assistant.py).
+Code: [`push`](../src/gear_tracker/sync.py).
 
 ### A late check-out's own gear can clash on the added days
 

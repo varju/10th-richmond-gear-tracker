@@ -125,7 +125,7 @@ def admin_id(db_path) -> str:
     """
     with open_db(db_path) as conn:
         user_id = accounts.install_admin(conn, "Admin Alex", "alex@example.org", "correct horse battery staple")
-        accounts._open_session(conn, user_id, "mcp-01CCCCCCCCCCCCCCCCCCCCCCCC", events.now_ms())
+        accounts._insert_session(conn, user_id, "mcp-01CCCCCCCCCCCCCCCCCCCCCCCC", events.now_ms())
         return user_id
 
 

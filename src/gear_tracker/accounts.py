@@ -196,6 +196,8 @@ def _require_admin_or_self(who: Principal, user_id: str) -> None:
 def _check_device(device_id: str) -> None:
     if device_id == SERVER_DEVICE:
         raise BadRequest(f"{SERVER_DEVICE!r} is not a device")
+    if device_id.startswith(ASSISTANT_PREFIX):
+        raise BadRequest(f"a device ID cannot start with {ASSISTANT_PREFIX!r}")
 
 
 def get_user(conn: sqlite3.Connection, user_id: str) -> dict[str, Any]:
@@ -322,6 +324,12 @@ def _open_session(
     conn: sqlite3.Connection, user_id: str, device_id: str, now: int, client: Client | None = None
 ) -> Session:
     _check_device(device_id)
+    return _insert_session(conn, user_id, device_id, now, client)
+
+
+def _insert_session(
+    conn: sqlite3.Connection, user_id: str, device_id: str, now: int, client: Client | None = None
+) -> Session:
     client = client or Client()
     token = _new_token()
     conn.execute(
@@ -598,6 +606,7 @@ def redeem(conn: sqlite3.Connection, body: Redeem, now: int | None = None, clien
     """
     now = now_ms() if now is None else now
     passwords.check_new(body.password)
+    _check_device(body.device_id)
     token_hash = _hash_token(body.token)
 
     def usable() -> sqlite3.Row:
@@ -693,7 +702,7 @@ def connect_assistant(
             raise Unauthorized("sign in again")
         if not caller.active:
             raise Deactivated("this account has been deactivated")
-        return _open_session(conn, who.user_id, device_id, now)
+        return _insert_session(conn, who.user_id, device_id, now)
 
     return device_id, _immediate(conn, work)
 
