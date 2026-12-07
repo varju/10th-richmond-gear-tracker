@@ -747,19 +747,15 @@ def apply(conn: sqlite3.Connection, text: str, actor_id: str, now: int | None = 
         for c in p.changes:
             for ch in c["changes"]:
                 value = ch["new_raw"]
+                payload: dict[str, Any] = {"field": ch["field"], "old": ch["old_raw"]}
                 if ch["field"] == "home_location_id" and value is not None:
                     value = locations[value]
-                elif ch["field"] == "category_ids" and value is not None:
+                elif ch["field"] == "category_ids":
                     value = [categories[name] for name in value]
-                events.append_server(
-                    conn,
-                    actor_id,
-                    "item",
-                    c["item_id"],
-                    "field_changed",
-                    {"field": ch["field"], "value": value, "old": ch["old_raw"]},
-                    now,
-                )
+                    payload["added"] = [cid for cid in value if cid not in ch["old_raw"]]
+                    payload["removed"] = [cid for cid in ch["old_raw"] if cid not in value]
+                payload["value"] = value
+                events.append_server(conn, actor_id, "item", c["item_id"], "field_changed", payload, now)
         conn.execute("COMMIT")
     except BaseException:
         conn.execute("ROLLBACK")

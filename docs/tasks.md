@@ -51,11 +51,22 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
-### CSV import overwrites another phone's categories
+### A category name with a semicolon splits on CSV re-import
 
-Bug. An import writes each item's `category_ids` as a whole list, so it undoes a category change a phone made offline.
+Bug. Export joins an item's category names with `; ` and import splits the cell on `;`, so a name containing `;` comes
+back as two new categories.
 
-**Considered:** write `added` and `removed` as `update_item` does.
+**Considered:** refuse `;` in category names when they are created or renamed.
+
+Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
+
+### CSV import picks one of two categories with the same name
+
+Bug. Import maps names to ids keeping one id per name. Two phones offline can each create a category with the same name,
+and an import that edits an item's categories then moves it out of the one it was in.
+
+**Considered:** resolve names to the ids the item already has first, or refuse a name that matches more than one live
+category.
 
 Code: [`inventory_csv.py`](../src/gear_tracker/inventory_csv.py).
 

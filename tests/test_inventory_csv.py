@@ -320,6 +320,25 @@ def test_importing_two_known_category_names_records_one_change_with_both_ids(db)
     assert sorted(derived.snapshot(db)["item"]["tarp"]["category_ids"]) == ["cat-1", "cat-2"]
 
 
+def test_an_import_keeps_a_category_another_phone_added_offline(db):
+    seeded(db)
+    events.append_server(db, ACTOR, "category", "cat-3", "created", {"name": "Boats"}, 500)
+    text = make_csv(["id", "category"], [["tarp", "Tents"]])
+
+    inventory_csv.apply(db, text, ACTOR, now=2000)
+    events.append_server(
+        db,
+        "bob",
+        "item",
+        "tarp",
+        "field_changed",
+        {"field": "category_ids", "value": ["cat-1", "cat-3"], "old": ["cat-1"], "added": ["cat-3"], "removed": []},
+        1000,
+    )
+
+    assert sorted(derived.snapshot(db)["item"]["tarp"]["category_ids"]) == ["cat-2", "cat-3"]
+
+
 def test_an_unknown_category_name_in_the_cell_is_created(db):
     state = seeded(db)
     text = make_csv(["id", "category"], [["tarp", "Tarps; Boats"]])
