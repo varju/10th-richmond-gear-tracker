@@ -79,6 +79,15 @@ was offline during the merge gets a 200 and drops its copy, and no page shows th
 
 Code: [`already`](../src/gear_tracker/photos.py).
 
+### A deleted generic on an event warns as over stock
+
+Bug. `delete_item` lets an Admin delete a generic with no units that an upcoming event still counts. `overStock` and
+`over_stock` count it as owning 0, so the event warns "More than we have" until someone edits it.
+
+**Decided:** skip deleted generics in `genericIdsOf` and `_generic_ids_of`.
+
+Code: [`reservations.ts`](../client/src/lib/reservations.ts), [`conflicts.py`](../src/gear_tracker/conflicts.py).
+
 ## Could
 
 ### An off-site sync can still empty the daily folder
