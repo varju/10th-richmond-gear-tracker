@@ -27,7 +27,8 @@ Bug. `views.today` uses the process's `TZ`, which `compose.yaml` defaults to UTC
 blockers a day ahead. The live server sets `TZ`, so it is not affected.
 
 **Decided:** add `localtime.today(ms)` in the group's zone and use it in `views.today`'s callers,
-`_checked_in_from_today` and `calendars.py`.
+`_checked_in_from_today`, `_over_stock_now` and `calendars.py`. `_over_stock_now` otherwise drops the warning on an
+event's last evening.
 
 Code: [`views.today`](../src/gear_tracker/views.py), [`localtime`](../src/gear_tracker/localtime.py).
 
