@@ -50,6 +50,23 @@ with three full client suites running in parallel.
 Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
 `core` and `ios`. Changes the iPhone app, so it needs an App Store release.
 
+### Unused photo files are kept forever
+
+Chore. Removing a photo or deleting its item leaves the file in `photos/`, and the off-site copy keeps it too. Test
+uploads such as `01M1M5SNMMJSKCGN1FDSN4QVPT.jpg` stay in both.
+
+**Decided:**
+
+- A file is unused when no item shows it and none has for 30 days, matching the daily snapshots. A file the log never
+  named counts from its file date.
+- The nightly `gear-backup` deletes unused files after its snapshot.
+- The off-site photos step becomes `rclone sync` with `--max-delete`, as `daily/` is. Update `docs/deploy.md` and its
+  restore notes. The pluto job change is separate, outside this repo.
+
+**Open:** whether a photo on a merged-away item counts as shown, since unmerge can bring it back.
+
+Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
+
 ## Could
 
 ### Two occurrences of one series on the same day can drop one
