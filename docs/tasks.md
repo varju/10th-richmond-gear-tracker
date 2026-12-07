@@ -116,16 +116,6 @@ removed meanwhile is undone.
 
 Code: [`EditItem`](../client/src/ui/ItemPage.tsx), [`updateItem`](../client/src/lib/actions.ts).
 
-### It's with us can take a unit from another event
-
-Bug. An event's page offers **It's with us** for a single item packing another live event, and tapping it moves the item
-to this event. The other event then shows it as not packed. Counted stacks packing a live event are not offered.
-
-**Considered:** refuse a single item whose movement names a live reservation other than this one, as `unlinkedLots` does
-for stacks, in the app and the assistant.
-
-Code: [`claimable`](../client/src/lib/reservations.ts), [`link_out_to_reservation`](../src/gear_tracker/assistant.py).
-
 ### Turn unused units into a counted stack
 
 Feature. A name saved with labelled units can become a counted stack only once every unit is gone, which takes an Admin
@@ -254,6 +244,19 @@ that never settles (`seen()` in plain mode, or `bindCode`).
 branch kept finding timing faults, so it was left out.
 
 ## Won't
+
+### It's with us can take a unit from another event
+
+Bug. An event's page offers **It's with us** for a single item packing another live event, and tapping it moves the item
+to this event. The other event then shows it as not packed. Counted stacks packing a live event are not offered.
+
+**Considered:** refuse a single item whose movement names a live reservation other than this one, as `unlinkedLots` does
+for stacks, in the app and the assistant.
+
+Code: [`claimable`](../client/src/lib/reservations.ts), [`link_out_to_reservation`](../src/gear_tracker/assistant.py).
+
+**Won't because:** a check-out under a mistyped name makes its own one-day event (FR-RES-38), which the data cannot tell
+from a real event the same day. Refusing one blocks the one-tap fix for the other.
 
 ### A busy database can leave a half-made join
 
