@@ -9,7 +9,7 @@ What the app does differently.
 - **Open in audit log**, **Add QR code** and other buttons to another screen ask before dropping unsaved changes.
 - The menu opens over unsaved changes and keeps them; a link that leaves the screen, or **Sign out**, asks first.
 - Every menu link closes the menu, and the one for the screen on show goes back to its top.
-- Folds shut during one search no longer stay shut for an unrelated one.
+- Folds shut during one search no longer stay shut for an unrelated one, even one that starts with the same letter.
 - Swipe back is switched once per draft change, not off and on again.
 - **Unsent records** no longer offers **Delete**; fix a mistake with the usual corrections.
 - A stack's owned count no longer grows when two phones return the same gear or take more than were in; its in count can

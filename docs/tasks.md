@@ -102,17 +102,6 @@ changes or the screen is reopened.
 
 Code: [`Audit`](../client/src/ui/Audit.tsx).
 
-### Folds stay shut across some searches
-
-Bug. A fold shut during one search stays shut in a different search that starts with the same letter. `useFolds`
-compares each query with the one that started the run, often a single letter.
-
-**Considered:** compare with the query in force when the fold was set, or with the previous query.
-
-Code: [`useFolds`](../client/src/ui/folds.ts).
-
-**Deferred because:** low priority; the fold only needs reopening.
-
 ### Item edits overwrite another phone's categories
 
 Bug. Changing categories on **Edit item** sends the whole list as the form saw it. A category another phone added or

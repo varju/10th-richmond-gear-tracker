@@ -575,6 +575,55 @@ test("a category shut during a search stays shut while it is refined, and is ope
   expect(fold()).toHaveAttribute("aria-expanded", "true");
 });
 
+test("a category shut during a search is open for another that starts with the same letter", async () => {
+  await categorised();
+  navigate("/items?group=category");
+  mount();
+  const user = userEvent.setup();
+  const fold = () => screen.getByRole("button", { name: "Category Camp kitchen" });
+  const search = () => screen.getByLabelText("Search");
+
+  await user.type(search(), "tent");
+  await user.click(fold());
+  await user.type(search(), "{Backspace}{Backspace}{Backspace}");
+  expect(fold()).toHaveAttribute("aria-expanded", "false");
+  await user.type(search(), "o");
+  expect(fold()).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a fold set in a search is not carried along when another fold is toggled", async () => {
+  await categorised();
+  navigate("/items?group=category");
+  mount();
+  const user = userEvent.setup();
+  const fold = (n: string) => screen.getByRole("button", { name: `Category ${n}` });
+  const search = () => screen.getByLabelText("Search");
+
+  await user.type(search(), "tent");
+  await user.click(fold("Camp kitchen"));
+  await user.type(search(), "{Backspace}{Backspace}{Backspace}");
+  await user.click(fold("Shelter"));
+  await user.type(search(), "o");
+  expect(fold("Camp kitchen")).toHaveAttribute("aria-expanded", "true");
+});
+
+test("a fold toggled in one search keeps the folds set earlier in the run for their own search", async () => {
+  await categorised();
+  navigate("/items?group=category");
+  mount();
+  const user = userEvent.setup();
+  const fold = (n: string) => screen.getByRole("button", { name: `Category ${n}` });
+  const search = () => screen.getByLabelText("Search");
+
+  await user.type(search(), "to");
+  await user.click(fold("Camp kitchen"));
+  await user.type(search(), "{Backspace}e");
+  await user.click(fold("Shelter"));
+  expect(fold("Camp kitchen")).toHaveAttribute("aria-expanded", "true");
+  await user.type(search(), "{Backspace}o");
+  expect(fold("Camp kitchen")).toHaveAttribute("aria-expanded", "false");
+});
+
 test("refining a search adds no history write for the folds", async () => {
   await categorised();
   navigate("/items");

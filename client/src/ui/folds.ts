@@ -18,11 +18,12 @@ export function refines(a: Look, b: Look): boolean {
 
 /** The look that started the run, and which run of refining searches it belongs to. */
 type Seen = { look?: string; run: number };
-type Stored = { all?: Record<string, boolean>; narrowed?: { run: number; folds: Record<string, boolean> } };
+type Fold = boolean | { open: boolean; look: string };
+type Stored = { all?: Record<string, boolean>; narrowed?: { run: number; folds: Record<string, Fold> } };
 
 /**
  * Folds opened or shut by hand, kept with the history entry so Back brings them back.
- * One set while browsing; while narrowed, one set per run of searches that refine each other.
+ * One set while browsing; while narrowed, one set per run, each fold shown while the search refines the one it was set in.
  */
 export function useFolds(look?: Look) {
   const [, refold] = useState(0);
@@ -39,9 +40,15 @@ export function useFolds(look?: Look) {
   }, [id, run, seen]);
 
   const stored = (key: string) => (entryState(key) ?? {}) as Stored;
-  const current = (s: Stored) => (s.narrowed?.run === run ? s.narrowed.folds : {});
+  const held = (s: Stored) => (s.narrowed?.run === run ? s.narrowed.folds : {});
+  const current = (s: Stored, at: Look) =>
+    Object.fromEntries(
+      Object.entries(held(s)).flatMap(([i, f]): [string, boolean][] =>
+        typeof f === "boolean" ? [[i, f]] : refines(JSON.parse(f.look) as Look, at) ? [[i, f.open]] : [],
+      ),
+    );
   const folds = (key: string): Record<string, boolean> =>
-    look === undefined ? stored(key).all ?? {} : current(stored(key));
+    look === undefined ? stored(key).all ?? {} : current(stored(key), look);
   const setFolds = (key: string, ids: string[], value: boolean) => {
     const s = stored(key);
     const set = Object.fromEntries(ids.map((i) => [i, value]));
@@ -49,7 +56,13 @@ export function useFolds(look?: Look) {
       key,
       look === undefined
         ? { ...s, all: { ...s.all, ...set } }
-        : { ...s, narrowed: { run, folds: { ...current(s), ...set } } },
+        : {
+            ...s,
+            narrowed: {
+              run,
+              folds: { ...held(s), ...Object.fromEntries(ids.map((i) => [i, { open: value, look: id! }])) },
+            },
+          },
     );
     refold((n) => n + 1);
   };
