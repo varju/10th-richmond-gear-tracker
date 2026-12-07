@@ -92,6 +92,10 @@ def already(conn: sqlite3.Connection, photo_id: str, entity_type: str, entity_id
     if owners:
         # 400, not 409: the app drops a queued photo on 400 and retries a 409 for ever.
         raise BadRequest("this photo id is already used")
+    if entity_type == "item" and entity.get("deleted"):
+        raise NotFound("this item was deleted")
+    if entity_type == "item" and entity.get("merged_into"):
+        raise NotFound("this item was merged into another")
     if entity_type == "repair" and entity.get("deleted"):
         raise NotFound("this ticket was deleted")
     return False

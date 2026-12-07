@@ -85,6 +85,46 @@ def test_a_deleted_ticket_takes_no_new_photo_but_a_retry_still_stands(db_path, c
     assert put(client, photo_id="01000000000000000000000BBB", entity="repair/rep-1").status_code == 404
 
 
+def test_a_deleted_item_takes_no_new_photo_but_a_retry_still_stands(db_path, client):
+    """FR-INV-87."""
+    assert put(client).status_code == 200
+    with open_db(db_path) as conn:
+        gone = {"field": "deleted", "value": True, "old": None}
+        append(conn, incoming(device_seq=3, payload=gone), received_at=T0)
+    assert put(client).status_code == 200
+    got = put(client, photo_id="01000000000000000000000BBB")
+    assert got.status_code == 404
+    assert got.json()["message"] == "this item was deleted"
+    assert [f.name for f in (db_path.parent / "photos").iterdir()] == [f"{PHOTO}.jpg"]
+
+
+def test_a_merged_away_item_takes_no_new_photo_but_a_retry_still_stands(db_path, client):
+    """FR-INV-87."""
+    with open_db(db_path) as conn:
+        survivor = incoming(device_seq=3, entity_id="tent-2", type="created", payload={"name": "Tent"})
+        append(conn, survivor, received_at=T0)
+    assert put(client).status_code == 200
+    with open_db(db_path) as conn:
+        merged = {"field": "merged_into", "value": "tent-2", "old": None}
+        append(conn, incoming(device_seq=4, payload=merged), received_at=T0)
+    assert put(client).status_code == 200
+    got = put(client, photo_id="01000000000000000000000BBB")
+    assert got.status_code == 404
+    assert got.json()["message"] == "this item was merged into another"
+    assert [f.name for f in (db_path.parent / "photos").iterdir()] == [f"{PHOTO}.jpg"]
+
+
+def test_an_unmerged_item_takes_photos_again(db_path, client):
+    with open_db(db_path) as conn:
+        survivor = incoming(device_seq=3, entity_id="tent-2", type="created", payload={"name": "Tent"})
+        append(conn, survivor, received_at=T0)
+        merged = {"field": "merged_into", "value": "tent-2", "old": None}
+        append(conn, incoming(device_seq=4, payload=merged), received_at=T0)
+        unmerged = {"field": "merged_into", "value": None, "old": "tent-2"}
+        append(conn, incoming(device_seq=5, payload=unmerged), received_at=T0)
+    assert put(client, photo_id="01000000000000000000000BBB").status_code == 200
+
+
 def test_a_retry_writes_nothing_twice(client, db_path):
     put(client)
     assert put(client, body=b"different bytes").status_code == 200

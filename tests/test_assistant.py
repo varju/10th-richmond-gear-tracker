@@ -2603,6 +2603,17 @@ def test_a_photo_is_added_fetched_and_removed(db_path, tools):
         assistant.add_photo("item", tools["stove"], "image/png", "not base64!")
 
 
+def test_the_assistant_puts_a_photo_on_a_merged_items_survivor_and_refuses_a_deleted_item(db_path, admin_tools):
+    assistant.merge_items(admin_tools["t1"], admin_tools["stove"])
+    added = assistant.add_photo("item", admin_tools["t1"], "image/png", PNG)
+    listed = assistant.list_photos("item", admin_tools["stove"])["photos"]
+    assert [p["photo_id"] for p in listed] == [added["photo_id"]]
+    assert not entity(db_path, "item", admin_tools["t1"]).get("photos")
+    assistant.delete_item(admin_tools["t2"])
+    with pytest.raises(NotFound):
+        assistant.add_photo("item", admin_tools["t2"], "image/png", PNG)
+
+
 def test_a_stock_check_finds_misplaced_unseen_and_missing_gear(db_path, tools):
     for unit in ("t1", "t2", "t3"):
         assistant.update_item(tools[unit], assistant.ItemFields(home_location_id=tools["cold"]))
