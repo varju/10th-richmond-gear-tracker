@@ -32,22 +32,6 @@ time, keep the failing test's name and message.
 Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
 `core` and `ios`. Changes the iPhone app, so it needs an App Store release.
 
-### Unused photo files are kept forever
-
-Chore. Removing a photo or deleting its item leaves the file in `photos/`, and the off-site copy keeps it too. Test
-uploads such as `01M1M5SNMMJSKCGN1FDSN4QVPT.jpg` stay in both.
-
-**Decided:**
-
-- A file is unused when no item shows it and none has for 30 days, matching the daily snapshots. A file the log never
-  named counts from its file date.
-- The nightly `gear-backup` deletes unused files after its snapshot.
-- The off-site photos step becomes `rclone sync` with `--max-delete`, as `daily/` is. Update `docs/deploy.md` and its
-  restore notes. The pluto job change is separate, outside this repo.
-- A merged-away item shows no photos. An unmerge more than 30 days later brings it back with broken photos.
-
-Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
-
 ## Could
 
 ### An off-site sync can still empty the daily folder
@@ -164,6 +148,23 @@ that never settles (`seen()` in plain mode, or `bindCode`).
 branch kept finding timing faults, so it was left out.
 
 ## Won't
+
+### Unused photo files are kept forever
+
+Chore. Removing a photo or deleting its item leaves the file in `photos/`, and the off-site copy keeps it too.
+
+**Considered:** `gear-backup` deletes files nothing has shown for 30 days, and the off-site copy becomes a sync. Built
+on the local `archived/photo-cleanup` branch. Three reviews each found ways to lose photos. Still open there:
+
+- A manual `gear-backup` with a short `--keep` deletes photos the nightly snapshots still show.
+- After restoring an old snapshot, the next run deletes photos only the newer snapshots name.
+- If `photos/` is missing or empty, the off-site job skips it and still reports a good copy.
+
+**Won't because:** on 2026-12-12 the live server held 5 photos, 3 of them unused, about 2 MB. That is not worth a
+nightly job that deletes files for good. Copy-only also means a mistake on the server cannot delete the off-site photos.
+To erase a photo for privacy, delete its file by hand in both places.
+
+Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
 
 ### A stack line can pack more than it needs
 
