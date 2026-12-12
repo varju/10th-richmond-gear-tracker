@@ -59,15 +59,6 @@ Code: [`reservations.ts`](../client/src/lib/reservations.ts), [`conflicts.py`](.
 
 ## Could
 
-### A stack line can pack more than it needs
-
-Bug. On an event's page, a count typed above what a stack line still needs is checked out in full: a line needing 4
-packs 9 if 9 is typed. `go()` sends the typed number unchecked.
-
-**Considered:** cap it at what the line needs, or refuse with a message. Packing spares may be intended.
-
-Code: [`PoolCheckout`](../client/src/ui/ReservationPage.tsx).
-
 ### An off-site sync can still empty the daily folder
 
 Bug. `docs/deploy.md` says "A wrong or empty folder cannot wipe the remote", but `daily/` holds about 30 files and
@@ -182,6 +173,18 @@ that never settles (`seen()` in plain mode, or `bindCode`).
 branch kept finding timing faults, so it was left out.
 
 ## Won't
+
+### A stack line can pack more than it needs
+
+Bug. On an event's page, a count typed above what a stack line still needs is checked out in full: a line needing 4
+packs 9 if 9 is typed. `go()` sends the typed number unchecked.
+
+**Considered:** cap it at what the line needs, or refuse with a message.
+
+Code: [`PoolCheckout`](../client/src/ui/ReservationPage.tsx).
+
+**Won't because:** people take spares, and the record should match what left the locker. More than is in stock is
+already refused (FR-OUT-55).
 
 ### It's with us can take a unit from another event
 
