@@ -50,6 +50,7 @@ class VersionPlugin: CAPPlugin, CAPBridgedPlugin {
 
 /// Prints the page as it stands, with its print stylesheet, through the system print sheet.
 /// The web client calls it in place of `window.print()` (client/src/lib/share.ts).
+/// Rejects when the sheet does not open or the job fails; closing the sheet resolves.
 @objc(PrintPlugin)
 class PrintPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "PrintPlugin"
@@ -58,18 +59,34 @@ class PrintPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func print(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
+            guard UIPrintInteractionController.isPrintingAvailable else {
+                call.reject("This device cannot print.")
+                return
+            }
             guard let webView = self.bridge?.webView else {
-                call.reject("no web view")
+                call.reject("Cannot print this page.")
                 return
             }
             let printer = UIPrintInteractionController.shared
             printer.printFormatter = webView.viewPrintFormatter()
-            let done: UIPrintInteractionController.CompletionHandler = { _, _, _ in call.resolve() }
+            var settled = false
+            let done: UIPrintInteractionController.CompletionHandler = { _, _, error in
+                settled = true
+                if let error {
+                    call.reject("Printing failed: \(error.localizedDescription)", nil, error)
+                } else {
+                    call.resolve()
+                }
+            }
+            let shown: Bool
             if UIDevice.current.userInterfaceIdiom == .pad {
                 let rect = CGRect(x: webView.bounds.midX, y: webView.safeAreaInsets.top, width: 1, height: 1)
-                printer.present(from: rect, in: webView, animated: true, completionHandler: done)
+                shown = printer.present(from: rect, in: webView, animated: true, completionHandler: done)
             } else {
-                printer.present(animated: true, completionHandler: done)
+                shown = printer.present(animated: true, completionHandler: done)
+            }
+            if !shown, !settled {
+                call.reject("The print sheet did not open. Tap Print to try again.")
             }
         }
     }

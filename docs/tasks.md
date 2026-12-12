@@ -76,17 +76,6 @@ backup.
 
 **Considered:** none yet.
 
-### Native printing hides errors
-
-Bug. The print plugin ignores the Boolean return from the system print-sheet presentation and discards the completion
-handler's error. The React page already displays a rejected print promise, but the native side resolves even when the
-print job reports an error. A synchronous refusal also has no explicit path to settle the call.
-
-**Considered:** reject failed presentation and completion errors, while treating ordinary cancellation as dismissal.
-
-Code: [Print plugin](../ios/App/App/MainViewController.swift), [client bridge](../client/src/lib/share.ts),
-[error UI](../client/src/ui/Users.tsx).
-
 ### Tidy the desk inventory's filter bar
 
 Feature. The desk **Inventory** screen opens with six labelled boxes reading "Any", two checkboxes, two buttons and a

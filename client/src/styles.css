@@ -734,6 +734,7 @@ p a:where(.btn).link,
   header a:where(.btn),
   .actions,
   .banner,
+  .error,
   .update-banner {
     display: none;
   }
