@@ -313,7 +313,7 @@ LINK=
 # Tonight's gear-backup must have worked, or there is nothing new to report.
 [ -n "$(find "$GEAR_DATA/backups" -name 'gear-*.db.gz' -mtime -1)" ] || { echo "no backup from the last day" >&2; exit 1; }
 
-# The last 30 nightly snapshots, mirrored. A wrong or empty folder cannot wipe the remote.
+# The last 30 nightly snapshots, mirrored. Google Drive keeps deleted files in its trash for 30 days.
 rclone sync --max-delete 40 --exclude '*.part' "$GEAR_DATA/backups" "$REMOTE/daily"
 # One a month, kept for 12 months. Taken whenever this month has none yet.
 if ! rclone lsf "$REMOTE/monthly" | grep -q "^gear-$(date +%Y%m)"; then

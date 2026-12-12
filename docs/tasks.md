@@ -34,14 +34,6 @@ Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml
 
 ## Could
 
-### An off-site sync can still empty the daily folder
-
-Bug. `docs/deploy.md` says "A wrong or empty folder cannot wipe the remote", but `daily/` holds about 30 files and
-`--max-delete` is 40. The "backup from the last day" check stops an empty folder, not a wrong one holding a fresh
-backup.
-
-**Considered:** none yet.
-
 ### Tidy the desk inventory's filter bar
 
 Feature. The desk **Inventory** screen opens with six labelled boxes reading "Any", two checkboxes, two buttons and a
@@ -148,6 +140,16 @@ that never settles (`seen()` in plain mode, or `bindCode`).
 branch kept finding timing faults, so it was left out.
 
 ## Won't
+
+### An off-site sync can still empty the daily folder
+
+Bug. `daily/` holds about 30 files and the sync's `--max-delete` is 40, so a wrong folder holding a fresh backup could
+replace them all. The "backup from the last day" check stops only an empty folder.
+
+**Considered:** lower `--max-delete` to 5.
+
+**Won't because:** Google Drive keeps deleted files for 30 days, so they can be restored from there. A lower limit adds
+little.
 
 ### Unused photo files are kept forever
 
