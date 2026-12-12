@@ -48,15 +48,6 @@ uploads such as `01M1M5SNMMJSKCGN1FDSN4QVPT.jpg` stay in both.
 
 Code: [`photos`](../src/gear_tracker/photos.py), [`backup`](../src/gear_tracker/backup.py).
 
-### A deleted generic on an event warns as over stock
-
-Bug. `delete_item` lets an Admin delete a generic with no units that an upcoming event still counts. `overStock` and
-`over_stock` count it as owning 0, so the event warns "More than we have" until someone edits it.
-
-**Decided:** skip deleted generics in `genericIdsOf` and `_generic_ids_of`.
-
-Code: [`reservations.ts`](../client/src/lib/reservations.ts), [`conflicts.py`](../src/gear_tracker/conflicts.py).
-
 ## Could
 
 ### An off-site sync can still empty the daily folder

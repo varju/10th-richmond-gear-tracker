@@ -466,6 +466,83 @@ test("an upcoming event over stock says so on its page (FR-RES-62)", async () =>
   expect(screen.getByRole("note")).toHaveTextContent("More than we have: 2 × 4-person tent, we have 1.");
 });
 
+/** An event naming a stove and counting 2 Pegs and 1 tent, on days no other event is near. */
+async function pegHunt() {
+  const stove = await act.createItem(store, { name: "Stove" });
+  const pegs = await act.createGeneric(store, { name: "Pegs" });
+  const gear = {
+    items: [stove],
+    generics: [
+      { item_id: pegs, quantity: 2 },
+      { item_id: tents, quantity: 1 },
+    ],
+  };
+  const hunt = await res.createReservation(store, {
+    event: "Peg hunt",
+    starts: "2026-11-01",
+    ends: "2026-11-02",
+    ...gear,
+  });
+  return { stove, pegs, hunt, gear };
+}
+
+test("deleted gear leaves its event's page and the count on Events (FR-RES-64)", async () => {
+  const { stove, pegs, hunt } = await pegHunt();
+  const first = renderInShell(<ReservationPage store={store} id={hunt} />, () => T0);
+  expect(screen.getByRole("note")).toHaveTextContent("More than we have: 2 × Pegs, we have 0.");
+  expect(screen.getByRole("link", { name: /Stove/ })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: /2 × Pegs/ })).toBeInTheDocument();
+  first.unmount();
+
+  await act.deleteItem(store, stove);
+  await act.deleteItem(store, pegs);
+  const second = renderInShell(<ReservationPage store={store} id={hunt} />, () => T0);
+  expect(screen.getByRole("link", { name: /1 × 4-person tent/ })).toBeInTheDocument();
+  expect(screen.queryByText(/Pegs/)).toBeNull();
+  expect(screen.queryByText(/Stove/)).toBeNull();
+  expect(screen.queryByText(/More than we have/)).toBeNull();
+  second.unmount();
+
+  navigate("/events");
+  renderInShell(<Reservations store={store} />, () => T0);
+  expect(screen.getByRole("link", { name: /Peg hunt/ })).toHaveTextContent("· 1 item");
+});
+
+test("editing an event leaves out deleted gear and writes nothing for it (FR-RES-64)", async () => {
+  const { stove, pegs, hunt, gear } = await pegHunt();
+  await act.deleteItem(store, stove);
+  await act.deleteItem(store, pegs);
+  navigate(`/events/${hunt}/edit`);
+  renderInShell(<ReservationForm store={store} id={hunt} />);
+  expect(screen.getByLabelText("How many 4-person tent")).toHaveValue(1);
+  expect(screen.queryByLabelText("How many Pegs")).toBeNull();
+  expect(screen.queryByLabelText("Remove Stove")).toBeNull();
+
+  await user.clear(screen.getByLabelText("Event"));
+  await user.type(screen.getByLabelText("Event"), "Peg hunt 2");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(res.reservation(store.state, hunt)?.event).toBe("Peg hunt 2"));
+  expect(store.state.reservation?.[hunt]).toMatchObject(gear);
+});
+
+test("copying an event leaves out deleted gear (FR-RES-64)", async () => {
+  const { stove, pegs, hunt } = await pegHunt();
+  await act.deleteItem(store, stove);
+  await act.deleteItem(store, pegs);
+  navigate(`/events/new?from=${hunt}`);
+  renderInShell(<ReservationForm store={store} from={hunt} />);
+  expect(screen.queryByLabelText("How many Pegs")).toBeNull();
+  expect(screen.queryByLabelText("Remove Stove")).toBeNull();
+
+  await fillDates("2026-12-01", "2026-12-02");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(res.reservations(store.state).some((r) => r.starts === "2026-12-01")).toBe(true));
+  const made = res.reservations(store.state).find((r) => r.starts === "2026-12-01")!;
+  const raw = store.state.reservation?.[made.id];
+  expect(raw?.items).toEqual([]);
+  expect(raw?.generics).toEqual([{ item_id: tents, quantity: 1 }]);
+});
+
 test("a past or cancelled event over stock gives no warning (FR-RES-62)", async () => {
   await act.retireItem(store, t2);
   const { unmount } = renderInShell(<ReservationPage store={store} id={fall} />, () =>

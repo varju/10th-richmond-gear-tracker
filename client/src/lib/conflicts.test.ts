@@ -8,7 +8,16 @@ import { hasOpenConflict, openConflicts, reviewConflict } from "./conflicts";
 import { openDb } from "./db";
 import * as mv from "./movement";
 import type { State } from "./replay";
-import { type Conflict, conflicts, overStock, type ReservationInput, type Shortfall } from "./reservations";
+import {
+  type Conflict,
+  conflicts,
+  type NearbyNote,
+  nearby,
+  overStock,
+  type ReservationInput,
+  reservation,
+  type Shortfall,
+} from "./reservations";
 import { Store } from "./store";
 
 // Two devices, offline, both check out one tent (FR-OFF-10). Replay queues it; this decides when it is settled.
@@ -111,7 +120,10 @@ test("nothing open on an item with no conflicts, or none at all", () => {
 interface ClashVector {
   name: string;
   state: State;
-  draft: ReservationInput;
+  draft?: ReservationInput;
+  draft_from?: string;
+  as_read?: Pick<ReservationInput, "items" | "generics">;
+  nearby?: Record<string, NearbyNote[]>;
   exclude?: string;
   saved?: ReservationInput;
   conflicts: Conflict[];
@@ -123,13 +135,24 @@ const vectors = readdirSync(dir)
   .filter((f) => f.endsWith(".json"))
   .map((f) => [f, JSON.parse(readFileSync(dir + f, "utf8")) as ClashVector] as const);
 
+const draftOf = (v: ClashVector): ReservationInput => v.draft ?? reservation(v.state, v.draft_from!)!;
+
 describe("shared reservation vectors", () => {
   test.each(vectors)("%s", (_file, vector) => {
-    expect(conflicts(vector.state, vector.draft, vector.exclude)).toStrictEqual(vector.conflicts);
+    expect(conflicts(vector.state, draftOf(vector), vector.exclude)).toStrictEqual(vector.conflicts);
   });
 
   test.each(vectors)("%s: short only where the draft alone is", (_file, vector) => {
-    expect(overStock(vector.state, vector.draft, vector.saved)).toStrictEqual(vector.over_stock ?? []);
+    expect(overStock(vector.state, draftOf(vector), vector.saved)).toStrictEqual(vector.over_stock ?? []);
+  });
+
+  test.each(vectors.filter(([, v]) => v.as_read))("%s: as read", (_file, vector) => {
+    const { items, generics } = draftOf(vector);
+    expect({ items, generics }).toStrictEqual(vector.as_read);
+  });
+
+  test.each(vectors.filter(([, v]) => v.nearby))("%s: nearby", (_file, vector) => {
+    expect(nearby(vector.state, draftOf(vector), vector.exclude)).toStrictEqual(vector.nearby);
   });
 
   test("there are vectors to run", () => {

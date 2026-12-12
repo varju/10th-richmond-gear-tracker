@@ -494,6 +494,11 @@ def test_a_deleted_item_is_not_there_at_all(db_path, tools):
         events.append_server(conn, ALICE, "item", tools["stove"], "field_changed", gone)
 
     assert [r["name"] for r in assistant.search_items()["rows"]] == ["4-person tent"]
+    line = assistant.GenericLine(item_id=tools["stove"], quantity=1)
+    with pytest.raises(NotFound):
+        assistant.create_reservation("Camp", "2099-01-01", "2099-01-02", generics=[line])
+    with pytest.raises(NotFound):
+        assistant.create_reservation("Camp", "2099-01-01", "2099-01-02", items=[tools["stove"]])
     with pytest.raises(NotFound):
         assistant.get_item(tools["stove"])
     with pytest.raises(NotFound):
@@ -1140,6 +1145,46 @@ def test_duplicating_a_reservation_copies_its_gear_onto_new_days(tools):
 
     again = assistant.duplicate_reservation(last_year, "Cub camp", "2099-10-03", "2099-10-03")
     assert again["saved"] is False
+
+
+def test_deleted_gear_leaves_its_events_and_their_copies(db_path, tools):
+    """FR-RES-64."""
+    with open_db(db_path) as conn:
+        pegs = _new(conn, "item", {"name": "Tent pegs", "generic": True, "pool": True, "quantity": 40})
+    made = assistant.create_reservation(
+        **FALL,
+        items=[tools["stove"]],
+        generics=[
+            assistant.GenericLine(item_id=tools["tents"], quantity=2),
+            assistant.GenericLine(item_id=pegs, quantity=10),
+        ],
+    )["reservation_id"]
+    gone = {"field": "deleted", "value": True, "old": None}
+    with open_db(db_path) as conn:
+        events.append_server(conn, ALICE, "item", tools["stove"], "field_changed", gone)
+        events.append_server(conn, ALICE, "item", pegs, "field_changed", gone)
+
+    got = assistant.get_reservation(made)
+    assert got["to_pack"] == []
+    assert [g["name"] for g in got["generic_lines"]] == ["4-person tent"]
+    assert [g["name"] for g in got["generic_out"]] == ["4-person tent"]
+    assert (got["items"], got["generics"]) == (0, 2)
+    row = next(r for r in assistant.list_reservations()["reservations"] if r["reservation_id"] == made)
+    assert (row["items"], row["generics"]) == (0, 2)
+
+    copy_id = assistant.duplicate_reservation(made, "Spring camp", "2099-05-01", "2099-05-03")["reservation_id"]
+    copy = entity(db_path, "reservation", copy_id)
+    assert copy["items"] == []
+    assert copy["generics"] == [{"item_id": tools["tents"], "quantity": 2}]
+
+    with pytest.raises(NotFound):
+        assistant.add_to_reservation(made, tools["stove"])
+    with pytest.raises(NotFound):
+        assistant.remove_from_reservation(made, tools["stove"])
+    assistant.add_to_reservation(made, tools["t1"])
+    saved = entity(db_path, "reservation", made)
+    assert saved["items"] == [tools["stove"], tools["t1"]]
+    assert len(saved["generics"]) == 2
 
 
 def test_packing_is_derived_from_what_went_out_for_the_reservation(tools):

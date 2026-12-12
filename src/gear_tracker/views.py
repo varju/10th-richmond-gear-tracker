@@ -669,14 +669,30 @@ def what_is_out(state: State, now: int, event: str | None = None) -> dict[str, A
 # --- reservations -----------------------------------------------------------------------
 
 
+def _as_read(state: State, r: Fields) -> Fields:
+    """A saved reservation without its deleted gear; a merged item stands for its survivor (FR-RES-64).
+    Mirrors asRead in reservations.ts."""
+    known = state.get("item") or {}
+
+    def live(item_id: str) -> bool:
+        return not known.get(resolve_item(state, item_id), {}).get("deleted")
+
+    return {
+        **r,
+        "items": [i for i in r.get("items") or [] if live(i)],
+        "generics": [line for line in r.get("generics") or [] if live(line["item_id"])],
+    }
+
+
 def reservations(state: State) -> list[Fields]:
     """Every reservation not cancelled, first day first."""
-    live = [r for r in table(state, "reservation") if not r.get("cancelled")]
+    live = [_as_read(state, r) for r in table(state, "reservation") if not r.get("cancelled")]
     return sorted(live, key=lambda r: (r.get("starts") or "", r.get("event") or ""))
 
 
 def reservation(state: State, reservation_id: str) -> Fields | None:
-    return entity(state, "reservation", reservation_id)
+    r = entity(state, "reservation", reservation_id)
+    return None if r is None else _as_read(state, r)
 
 
 def overlaps(a: Fields, b: Fields) -> bool:

@@ -50,4 +50,7 @@ Reservation clashes (FR-RES-05, FR-RES-15, FR-MCP-06). One file per case:
 `state` is derived state, the shape replay produces. `conflicts` is in the order the rule finds them: shared items
 first, by the other reservation's start date, then generics over stock.
 
+`draft_from` names an event in `state` to check as it is read, in place of `draft`. `as_read` is the gear it reads as:
+deleted gear left out, a merged item kept under its own id. An optional `nearby` is the near-camp hints (FR-RES-19).
+
 Changing the clash rule means changing a vector. The other side then fails until it catches up, which is the point.

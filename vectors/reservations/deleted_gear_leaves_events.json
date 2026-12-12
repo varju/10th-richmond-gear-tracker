@@ -1,0 +1,51 @@
+{
+  "name": "deleted gear, named or counted, is not on an event as read; live and merged gear is (FR-RES-64)",
+  "state": {
+    "item": {
+      "pegs": { "name": "Pegs", "generic": true, "deleted": true },
+      "bowls": { "name": "Bowls", "generic": true, "pool": true, "pool_in": 10, "pool_out": {} },
+      "lamp": { "name": "Lamp", "status": "in", "holder_id": null, "deleted": true },
+      "old-lamp": { "name": "Old lamp", "status": "in", "holder_id": null, "merged_into": "lamp" },
+      "stove": { "name": "Camp stove", "status": "in", "holder_id": null },
+      "old-stove": { "name": "Stove", "status": "in", "holder_id": null, "merged_into": "stove" }
+    },
+    "reservation": {
+      "r-fall": {
+        "event": "Fall Camp",
+        "starts": "2026-10-02",
+        "ends": "2026-10-04",
+        "items": ["lamp", "old-lamp", "old-stove"],
+        "generics": [
+          { "item_id": "pegs", "quantity": 2 },
+          { "item_id": "bowls", "quantity": 6 }
+        ]
+      },
+      "r-cubs": {
+        "event": "Cubs",
+        "starts": "2026-10-03",
+        "ends": "2026-10-03",
+        "items": ["lamp", "stove"],
+        "generics": [
+          { "item_id": "pegs", "quantity": 1 },
+          { "item_id": "bowls", "quantity": 5 }
+        ]
+      },
+      "r-beavers": {
+        "event": "Beavers",
+        "starts": "2026-10-08",
+        "ends": "2026-10-09",
+        "items": ["lamp"],
+        "generics": [
+          { "item_id": "pegs", "quantity": 1 },
+          { "item_id": "bowls", "quantity": 5 }
+        ]
+      }
+    }
+  },
+  "draft_from": "r-fall",
+  "exclude": "r-fall",
+  "as_read": { "items": ["old-stove"], "generics": [{ "item_id": "bowls", "quantity": 6 }] },
+  "conflicts": [{ "id": "r-cubs", "event": "Cubs", "detail": "Camp stove, 11 × Bowls, we have 10" }],
+  "over_stock": [],
+  "nearby": { "bowls": [{ "event": "Beavers", "detail": "2026-10-08 – 2026-10-09" }] }
+}

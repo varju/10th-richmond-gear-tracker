@@ -58,20 +58,30 @@ export type ReservationInput = Pick<Reservation, "event" | "starts" | "ends" | "
 /** The calendar day where the gear is, not where the server is (NFR-DATA-12). */
 export const todayIso = (now: number, timeZone?: string): string => localDate(now, timeZone);
 
-function withId(table: Record<string, Fields> | undefined): Reservation[] {
-  return Object.entries(table ?? {}).map(([id, fields]) => ({ id, ...fields }) as Reservation);
+/** A saved reservation without its deleted gear; a merged item stands for its survivor (FR-RES-64). Mirrored by _as_read in views.py. */
+function asRead(state: State, id: string, fields: Fields): Reservation {
+  const r = { id, ...fields } as Reservation;
+  const live = (itemId: string) => !state.item?.[resolveItem(state, itemId)]?.deleted;
+  return {
+    ...r,
+    items: (r.items ?? []).filter(live),
+    generics: (r.generics ?? []).filter((g) => live(g.item_id)),
+  };
 }
 
 const byStart = (a: Reservation, b: Reservation) => a.starts.localeCompare(b.starts) || a.event.localeCompare(b.event);
 
 /** Every reservation not cancelled. */
 export const reservations = (state: State): Reservation[] =>
-  withId(state.reservation)
+  Object.entries(state.reservation ?? {})
+    .map(([id, fields]) => asRead(state, id, fields))
     .filter((r) => !r.cancelled)
     .sort(byStart);
 
-export const reservation = (state: State, id: string): Reservation | undefined =>
-  state.reservation?.[id] ? ({ id, ...state.reservation[id] } as Reservation) : undefined;
+export const reservation = (state: State, id: string): Reservation | undefined => {
+  const fields = state.reservation?.[id];
+  return fields && asRead(state, id, fields);
+};
 
 export const upcoming = (state: State, today: string): Reservation[] =>
   reservations(state).filter((r) => r.ends >= today);

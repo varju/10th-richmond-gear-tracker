@@ -805,13 +805,16 @@ def create_reservation(
         state = _state(conn)
         if not event.strip():
             raise BadRequest("say what the event is called")
+        lines = _lines(generics)
+        for item_id in [*(items or []), *(line["item_id"] for line in lines)]:
+            _item(state, item_id)  # raises NotFound when deleted (FR-INV-32)
         draft = _clean_draft(
             {
                 "event": event,
                 "starts": starts,
                 "ends": ends,
                 "items": items or [],
-                "generics": _lines(generics),
+                "generics": lines,
             }
         )
         if draft["ends"] < draft["starts"]:
