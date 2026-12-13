@@ -466,5 +466,7 @@ class ScannerPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureMetadataOutputObjects
 /// A view whose own layer is the camera preview, so it follows the view's frame with no extra layout.
 class PreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+    // `layerClass` guarantees the type.
+    // swift-format-ignore: NeverForceUnwrap
     var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
 }
