@@ -1,8 +1,8 @@
 ---
-name: release
+name: gear-tracker-release
 description:
   Ship what is on local main to production — make audit and check, deploy the server, upload a TestFlight build, push
-  main. Use only when the user runs /release or asks to release, ship or put changes in production.
+  main. Use only when the user runs /gear-tracker-release or asks to release, ship or put changes in production.
 ---
 
 # Release
