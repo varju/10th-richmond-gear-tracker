@@ -55,10 +55,12 @@ export function Bind({ store, code }: { store: Store; code: string }) {
     navigate(`/items/${target.id}`, true);
   }
 
-  const label = (it: Item) => (
+  const label = (it: Item, coded: boolean) => (
     <>
       <span>{displayName(store.state, it)}</span>
-      <span className="muted">{homeLabel(store.state, it)}</span>
+      <span className="muted">
+        {[homeLabel(store.state, it), coded ? "Has a QR code" : ""].filter(Boolean).join(" · ")}
+      </span>
     </>
   );
 
@@ -84,10 +86,10 @@ export function Bind({ store, code }: { store: Store; code: string }) {
             {currentCode(store.state, it.id) ? (
               <ConfirmButton
                 className="row"
-                label={label(it)}
+                label={label(it, true)}
                 confirmLabel={
                   <>
-                    {label(it)}
+                    {label(it, true)}
                     <span className="ask">Add another QR code to it?</span>
                   </>
                 }
@@ -95,7 +97,7 @@ export function Bind({ store, code }: { store: Store; code: string }) {
               />
             ) : (
               <button type="button" className="row" onClick={() => void bind(it)}>
-                {label(it)}
+                {label(it, false)}
               </button>
             )}
           </li>

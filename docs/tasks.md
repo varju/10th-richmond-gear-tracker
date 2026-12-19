@@ -20,13 +20,6 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Should
 
-### Show which items already have a QR code
-
-Feature. Putting a new code on an existing item, the search results do not say which items already have a code and which
-still need one.
-
-Code: [`Bind`](../client/src/ui/Bind.tsx).
-
 ### A reset link unlocks the account
 
 Feature. An Admin who sends a reset link to a locked user must also tap **Unlock**. Sending the link should end the

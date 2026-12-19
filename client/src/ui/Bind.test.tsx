@@ -48,6 +48,13 @@ test("an item that already has a code asks before adding another (FR-TAG-20)", a
   expect(codeStatus(store.state, "AAAAAAAAAA")).toBe("assigned");
 });
 
+test("the list marks the items that already have a code (FR-TAG-22)", () => {
+  navigate("/bind/BBBBBBBBBB");
+  render(<Bind store={store} code="BBBBBBBBBB" />);
+  expect(screen.getByRole("button", { name: /Tent/ })).toHaveTextContent("Has a QR code");
+  expect(screen.getByRole("button", { name: /Stove/ })).not.toHaveTextContent("Has a QR code");
+});
+
 test("a pool is offered too, and can take a code the same way (FR-TAG-15)", async () => {
   const bowls = await act.createPool(store, { name: "Bowls" }, 20);
   const user = userEvent.setup();
