@@ -20,13 +20,6 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Should
 
-### A reset link unlocks the account
-
-Feature. An Admin who sends a reset link to a locked user must also tap **Unlock**. Sending the link should end the
-lock.
-
-Code: [`issue_reset_link`](../src/gear_tracker/accounts.py), [`Users`](../client/src/ui/Users.tsx).
-
 ### Reports straight from the menu
 
 Feature. **Reports** is a page of three links. **Events** is already in the menu, and the other two take an extra tap.

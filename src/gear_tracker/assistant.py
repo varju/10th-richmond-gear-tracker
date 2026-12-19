@@ -2730,7 +2730,8 @@ def invite_user(name: str, email: str, role: accounts.Role = "user") -> dict[str
 
 
 def reset_link(user_id: str) -> dict[str, Any]:
-    """A fresh one-time link to set a new password (FR-USR-12). Admins only."""
+    """A fresh one-time link to set a new password (FR-USR-12). Ends a sign-in lock on the account
+    (FR-USR-44). Admins only."""
     with _open() as (conn, who):
         token = accounts.reset_link(conn, who, user_id)
         return _link(conn, _state(conn), "reset", accounts.email_of(conn, user_id), user_id, token)

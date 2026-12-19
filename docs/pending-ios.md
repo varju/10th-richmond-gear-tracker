@@ -9,5 +9,6 @@ What the app does differently.
 - **Print** on a join link says so when the print sheet does not open or cannot send the job, instead of doing nothing.
 - An event no longer lists, counts, copies or warns about gear that has since been deleted.
 - Putting a new code on an existing item, the list marks the items that already have a QR code.
+- **Reset link** on a locked user shows them unlocked straight away.
 
 ## Chores

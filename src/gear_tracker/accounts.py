@@ -784,6 +784,7 @@ def issue_reset_link(
     def work() -> str:
         if not get_user(conn, user_id)["active"]:
             raise Conflict("reactivate the account first")
+        _clear_lock(conn, email_of(conn, user_id), now)
         return _issue_link(conn, user_id, "reset", now, issued_by)
 
     return _immediate(conn, work)

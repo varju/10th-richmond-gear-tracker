@@ -135,6 +135,7 @@ to meet.
 | NFR-SEC-32 | Should   | Deactivating an account ends its unused links.                                                                                                                                                                |
 | NFR-SEC-33 | Should   | A link that sets a new password on an account that had one signs out its other sessions.                                                                                                                      |
 | NFR-SEC-34 | Should   | A request to connect an assistant gets no token if its session is revoked or its account deactivated meanwhile.                                                                                               |
+| NFR-SEC-35 | Should   | Issuing a reset link (FR-USR-44) clears the email's wrong-password count.                                                                                                                                     |
 
 ## 6. Maintainability (MAINT)
 

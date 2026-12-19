@@ -752,7 +752,7 @@ function UserRow({
                 act(async () => {
                   const { data } = await api.resetLink(user.id, LINK_TEMPLATE);
                   onLink({ ...data, url: joinUrl(data.token) });
-                })
+                }, onChanged)
               }
             >
               Reset link

@@ -281,6 +281,15 @@ def test_an_admin_unlocks_an_account(db, admin):
     assert not isinstance(fail(db, 4, email="bea@example.org"), Locked)
 
 
+def test_a_reset_link_unlocks_the_account(db, admin):
+    bea_id, _ = accounts.invite(db, admin, Invite(name="Bea", email="bea@example.org"), now=T0)
+    fail(db, 5, email="bea@example.org")
+    accounts.reset_link(db, admin, bea_id, now=T0)
+    assert accounts.list_users(db, now=T0)[1]["locked_until"] is None
+    # NFR-SEC-35: the count went too.
+    assert not isinstance(fail(db, 4, email="bea@example.org"), Locked)
+
+
 def test_unlocking_also_resets_the_doubling(db, admin):
     fail(db, 5)
     accounts.unlock(db, admin, admin.user_id)

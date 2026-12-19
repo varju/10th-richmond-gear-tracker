@@ -55,7 +55,10 @@ const fetchFake = async (input: string | URL | Request, init?: RequestInit): Pro
   if (init?.body) sent = JSON.parse(String(init.body));
   if (path === "/users") return json({ users });
   if (path === "/users/invite") return json({ user_id: "cal", token: "INVITE-TOKEN", emailed });
-  if (path === "/users/bea/reset-link") return json({ token: "RESET-TOKEN", emailed });
+  if (path === "/users/bea/reset-link") {
+    users[1] = { ...users[1]!, locked_until: null };
+    return json({ token: "RESET-TOKEN", emailed });
+  }
   if (path === "/users/bea/devices") return json({ devices });
   if (path === "/users/bea/devices/phone-lost/revoke") {
     devices = devices.filter((d) => d.device_id !== "phone-lost");
@@ -384,6 +387,18 @@ test("not for users", async () => {
   mount();
   expect(screen.getByRole("heading", { name: "Not found" })).toBeInTheDocument();
   expect(calls).toEqual([]);
+});
+
+test("a reset link unlocks a locked account (FR-USR-44)", async () => {
+  users[1] = { ...users[1]!, locked_until: T0 + 15 * 60_000 };
+  mount();
+  const list = await screen.findByRole("list", { name: "Users" });
+  const bea = within(list).getByRole("button", { name: /Bea/ });
+  await user.click(bea);
+  await user.click(screen.getByRole("button", { name: "Reset link" }));
+
+  await waitFor(() => expect(bea).not.toHaveTextContent("Locked"));
+  expect(screen.queryByRole("button", { name: "Unlock" })).not.toBeInTheDocument();
 });
 
 test("a locked account says until when, and an Admin unlocks it (FR-USR-27, FR-USR-29)", async () => {
