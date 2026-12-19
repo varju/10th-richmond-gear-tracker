@@ -20,6 +20,39 @@ Each task's text starts with its type: Bug, Feature or Chore. Sort a new task in
 
 ## Should
 
+### Show which items already have a QR code
+
+Feature. Putting a new code on an existing item, the search results do not say which items already have a code and which
+still need one.
+
+Code: [`Bind`](../client/src/ui/Bind.tsx).
+
+### A reset link unlocks the account
+
+Feature. An Admin who sends a reset link to a locked user must also tap **Unlock**. Sending the link should end the
+lock.
+
+Code: [`issue_reset_link`](../src/gear_tracker/accounts.py), [`Users`](../client/src/ui/Users.tsx).
+
+### Reports straight from the menu
+
+Feature. **Reports** is a page of three links. **Events** is already in the menu, and the other two take an extra tap.
+
+**Considered:** drop the Reports page and its live counts; list **What is out** and **Needs repair** in the menu.
+
+Code: [`Sections`](../client/src/ui/Sections.tsx), [`Reports`](../client/src/ui/Reports.tsx).
+
+### No help for a forgotten password
+
+Feature. A member who scans a sticker while signed out lands on the found-gear page, then **Sign in**. Neither screen
+says what to do about a forgotten password. Only an Admin can make a reset link (FR-USR-12).
+
+**Considered:**
+
+- A line on the sign-in screen: ask an Admin for a reset link.
+- A **Forgot password?** form that mails a reset link. Needs mail set up (FR-USR-15), a rate limit, and the same answer
+  for a known and an unknown email.
+
 ### Weighing tests flake under load
 
 Chore. `make check` failed once on `Weighing.test.tsx`, which test unknown; it passed on rerun.
