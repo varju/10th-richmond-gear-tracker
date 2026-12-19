@@ -135,7 +135,12 @@ to meet.
 | NFR-SEC-32 | Should   | Deactivating an account ends its unused links.                                                                                                                                                                |
 | NFR-SEC-33 | Should   | A link that sets a new password on an account that had one signs out its other sessions.                                                                                                                      |
 | NFR-SEC-34 | Should   | A request to connect an assistant gets no token if its session is revoked or its account deactivated meanwhile.                                                                                               |
-| NFR-SEC-35 | Should   | Issuing a reset link (FR-USR-44) clears the email's wrong-password count.                                                                                                                                     |
+| NFR-SEC-35 | Should   | An Admin's or command-line reset link (FR-USR-44) clears the email's wrong-password count.                                                                                                                    |
+| NFR-SEC-36 | Should   | Asking for a reset link (FR-USR-45) gets the same reply, in the same time, for any email, with or without an account.                                                                                         |
+| NFR-SEC-37 | Should   | One address may ask for at most 5 reset links (FR-USR-45) an hour.                                                                                                                                            |
+| NFR-SEC-38 | Should   | At most 3 reset links a day may be asked for one email, from any address.                                                                                                                                     |
+| NFR-SEC-39 | Should   | Asking for a reset link (FR-USR-45) leaves the email's lock and wrong-password count as they were.                                                                                                            |
+| NFR-SEC-40 | Should   | A reset link mailed on request (FR-USR-45) is built from the group's site address, never from the request. Otherwise anyone could have the group mail a working token to a site they run.                     |
 
 ## 6. Maintainability (MAINT)
 

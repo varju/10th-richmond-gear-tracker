@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import email
+import re
 import socket
+import time
 from typing import Any, cast
 
 import pytest
@@ -15,7 +17,9 @@ from gear_tracker import accounts, events, mail
 from gear_tracker.app import create_app
 from gear_tracker.db import open_db
 from gear_tracker.errors import BadRequest, Conflict
+from gear_tracker.sync import Principal
 from tests.test_app import sign_in
+from tests.test_notify import wait_for
 
 PASSWORD = "app-password"
 
@@ -268,3 +272,157 @@ def test_no_mail_account_means_no_mail_and_no_error(admin_client):
     assert body["emailed"] is False
     assert "mail_error" not in body
     assert body["token"]
+
+
+# --- a reset link asked for by email (FR-USR-45) -------------------------------------------------
+
+
+def _forgot_setup(db_path, smtp, *, code_url="https://example.org/gear", mail_settings=None):
+    with open_db(db_path) as conn:
+        if mail_settings is not False:
+            mail.save(conn, mail_settings or settings(smtp))
+        group: dict[str, Any] = {"name": "10th Richmond"}
+        if code_url:
+            group["code_url"] = code_url
+        events.append_server(conn, "seed", "setting", "group", "created", group)
+        admin_id = accounts.install_admin(conn, "Alex", "alex@example.org", "correct horse")
+        who = Principal(user_id=admin_id, device_id="admin-device", role="admin")
+        ids = {}
+        for name in ("Bea", "Dee"):
+            ids[name], token = accounts.invite(
+                conn, who, accounts.Invite(name=name, email=f"{name.lower()}@example.org")
+            )
+            accounts.redeem(conn, accounts.Redeem(token=token, password="battery staple", device_id="p"))
+        accounts.deactivate(conn, who, ids["Dee"])
+        accounts.invite(conn, who, accounts.Invite(name="Cal", email="cal@example.org"))
+    return TestClient(create_app(db_path))
+
+
+def _forgot(client, email):
+    return client.post("/auth/forgot-password", json={"email": email})
+
+
+def test_forgot_password_mails_a_reset_link(db_path, smtp):
+    client = _forgot_setup(db_path, smtp)
+
+    r = _forgot(client, "bea@example.org")
+
+    assert r.status_code == 200
+    assert set(r.json()) == {"server_time"}
+    wait_for(smtp)
+    message = smtp.only()
+    assert message["To"] == "bea@example.org"
+    assert message["Subject"] == "Password reset for 10th Richmond Gear Tracker"
+    body = smtp.body()
+    assert "https://example.org/gear/join?token=" in body
+    found = re.search(r"join\?token=([\w-]+)", body)
+    assert found
+    redeemed = client.post(
+        "/auth/redeem", json={"token": found.group(1), "password": "a new password", "device_id": "q"}
+    )
+    assert redeemed.status_code == 200
+
+
+def test_forgot_password_answers_alike_for_every_email(db_path, smtp):
+    client = _forgot_setup(db_path, smtp)
+
+    for address in ("bea@example.org", "nobody@example.org", "cal@example.org", "dee@example.org"):
+        r = _forgot(client, address)
+        assert r.status_code == 200
+        assert set(r.json()) == {"server_time"}
+
+    wait_for(smtp)
+    time.sleep(0.2)
+    assert smtp.only()["To"] == "bea@example.org"
+
+
+def test_forgot_password_does_not_wait_for_the_mail_server(db_path, smtp):
+    silent = socket.socket()
+    silent.bind(("127.0.0.1", 0))
+    silent.listen()
+    try:
+        client = _forgot_setup(db_path, smtp, mail_settings=settings(smtp, port=silent.getsockname()[1]))
+        start = time.monotonic()
+        r = _forgot(client, "bea@example.org")
+        assert r.status_code == 200
+        assert time.monotonic() - start < 2
+    finally:
+        silent.close()
+
+
+def test_forgot_password_with_no_mail_says_to_ask_an_admin(db_path, smtp):
+    client = _forgot_setup(db_path, smtp, mail_settings=False)
+
+    for address in ("bea@example.org", "nobody@example.org"):
+        r = _forgot(client, address)
+        assert r.status_code == 409
+        assert r.json()["error"] == "conflict"
+        assert "Ask an Admin" in r.json()["message"]
+
+
+def test_forgot_password_with_no_site_address_says_to_ask_an_admin(db_path, smtp):
+    client = _forgot_setup(db_path, smtp, code_url=None)
+
+    r = _forgot(client, "bea@example.org")
+
+    assert r.status_code == 409
+    assert "Ask an Admin" in r.json()["message"]
+
+
+def test_forgot_password_is_limited_per_address(db_path, smtp):
+    client = _forgot_setup(db_path, smtp)
+
+    for n in range(5):
+        assert _forgot(client, f"nobody{n}@example.org").status_code == 200
+    r = _forgot(client, "nobody5@example.org")
+
+    assert r.status_code == 429
+    assert r.json()["error"] == "rate_limited"
+    assert r.json()["message"].startswith("Too many reset requests from this network.")
+
+
+def test_forgot_password_is_limited_per_email(db_path, smtp):
+    client = _forgot_setup(db_path, smtp)
+
+    for _ in range(3):
+        assert _forgot(client, "bea@example.org").status_code == 200
+    r = _forgot(client, "BEA@example.org")
+
+    assert r.status_code == 429
+    message = r.json()["message"]
+    assert message.startswith("Too many reset requests for this email.")
+    assert "Check your mail for an earlier link, or ask an Admin." in message
+    wait_for(smtp, 3)
+    time.sleep(0.2)
+    assert len(smtp.messages) == 3
+
+
+def test_forgot_password_with_a_refused_mail_account_still_answers(db_path, smtp, caplog):
+    client = _forgot_setup(db_path, smtp, mail_settings=settings(smtp, username="gear@example.org", password="wrong"))
+
+    r = _forgot(client, "bea@example.org")
+
+    assert r.status_code == 200
+    assert set(r.json()) == {"server_time"}
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and not any(
+        rec.levelname == "WARNING"
+        and rec.name == "gear_tracker.accounts"
+        and "could not mail a reset link to bea@example.org" in rec.getMessage()
+        for rec in caplog.records
+    ):
+        time.sleep(0.01)
+    assert any("could not mail a reset link to bea@example.org" in rec.getMessage() for rec in caplog.records)
+    assert smtp.messages == []
+
+
+def test_a_refusal_for_an_email_does_not_spend_the_address_limit(db_path, smtp):
+    client = _forgot_setup(db_path, smtp)
+
+    for _ in range(3):
+        assert _forgot(client, "bea@example.org").status_code == 200
+    assert _forgot(client, "bea@example.org").status_code == 429
+    assert _forgot(client, "nobody1@example.org").status_code == 200
+    assert _forgot(client, "nobody2@example.org").status_code == 200
+
+    assert _forgot(client, "nobody3@example.org").status_code == 429

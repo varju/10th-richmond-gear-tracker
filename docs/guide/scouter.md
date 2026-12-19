@@ -137,6 +137,9 @@ Open the invite link an Admin sends you and choose a password. After that, your 
 connection; using the app does not. Five wrong passwords lock your email for 15 minutes; the app says how long is left,
 and an Admin can unlock it sooner.
 
+Forgot your password? Tap **Forgot password?** and we email you a link to set a new one. If the group has no mail set
+up, ask an Admin for the link.
+
 ### Install it
 
 On an iPhone or iPad, install the app from the **App Store** link on the home screen. If there is no link, do this

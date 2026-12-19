@@ -1016,7 +1016,11 @@ The link is always shown for the Admin to pass on. A group that fills in an SMTP
 (FR-USR-15): one mailbox at whatever provider the group already uses, an app password rather than the real one, in a
 server-only table beside the credentials (NFR-SEC-10). Mailing is never fatal — a refused message leaves the invite made
 and the link on the screen. The app sends the server a link with `TOKEN` where the token goes, so the server never has
-to know its own public address (NFR-DEP-09).
+to know its own public address (NFR-DEP-09). A person can also ask for their own reset link from the sign-in screen
+(FR-USR-45). That link is built from the group's site address, not from the request, so the form cannot mail a working
+token to someone else's site (NFR-SEC-40). The lookup, the link and the mail run on their own thread, as the lock mail
+does, so the reply takes the same time with or without an account (NFR-SEC-36). Five requests an hour per address and
+three a day per email, in memory like the other limits. It does not end a lock; the new password does.
 
 A lost or sold phone is revoked on its own (FR-USR-14). An Admin sees the devices a person is signed in on and ends the
 sessions of one; the account, its other phones and its events are untouched. Anyone sees their own devices in Settings

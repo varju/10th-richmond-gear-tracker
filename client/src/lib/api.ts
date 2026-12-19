@@ -376,6 +376,8 @@ export function createApi(options: ApiOptions = {}) {
     /** Use an invite or reset link (FR-USR-12): set a password, open this device's session. */
     redeem: (token: string, password: string, device_id: string) =>
       request<Session>("POST", "/auth/redeem", { token, password, device_id }),
+    /** Mail a reset link to whoever has this email (FR-USR-45). The same answer whether or not one does. */
+    forgotPassword: (email: string) => request<Record<string, never>>("POST", "/auth/forgot-password", { email }),
     /** Whoever opens a standing join link makes their own account (FR-USR-19), and this device signs in. */
     join: (link: string, name: string, email: string, password: string, device_id: string) =>
       request<Session>("POST", "/join", { link, name, email, password, device_id }),

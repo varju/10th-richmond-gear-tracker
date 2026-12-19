@@ -11,5 +11,6 @@ What the app does differently.
 - Putting a new code on an existing item, the list marks the items that already have a QR code.
 - **Reset link** on a locked user shows them unlocked straight away.
 - The menu lists **What is out** and **Needs repair** in place of the **Reports** page.
+- The sign-in screen has **Forgot password?**, which emails a reset link when the group has mail set up.
 
 ## Chores

@@ -108,17 +108,19 @@ over its limit. Who is trying what, most attempts first:
 awk '{print $2, $3}' "$GEAR_DATA/logs/failed-sign-ins.log" | sort | uniq -c | sort -rn | head
 ```
 
-The app limits guessing by itself:
+The app limits guessing and reset requests by itself:
 
-| What                             | Limit                                                               |
-| -------------------------------- | ------------------------------------------------------------------- |
-| Wrong passwords for an email     | 5 lock it for 15 minutes; each further lock doubles, up to 24 hours |
-| Failed sign-ins from one address | 30 in 15 minutes, across all emails                                 |
+| What                                   | Limit                                                               |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| Wrong passwords for an email           | 5 lock it for 15 minutes; each further lock doubles, up to 24 hours |
+| Failed sign-ins from one address       | 30 in 15 minutes, across all emails                                 |
+| Reset links asked for from one address | 5 an hour                                                           |
+| Reset links asked for one email        | 3 a day, from any address                                           |
 
 A lock is by email, so an email with no account locks the same way and a lock says nothing about who has an account. It
 stops new sign-ins only; signed-in devices keep working. It is stored in the database, so a restart does not lift it.
-The right password, a reset link, or an unlock starts the count again. Every active Admin is mailed when an account
-locks, at most once an hour, if mail is set up.
+The right password, a new password from a reset link, an Admin's reset link, or an unlock starts the count again. Every
+active Admin is mailed when an account locks, at most once an hour, if mail is set up.
 
 An Admin unlocks an account from Settings > Users. If every Admin is locked out, the keyboard does it:
 

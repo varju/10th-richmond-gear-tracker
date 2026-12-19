@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { type Api, ApiError, Offline } from "../lib/api";
 import type { Store } from "../lib/store";
+import { ForgotPassword } from "./ForgotPassword";
 import { useKeyboardForm } from "./keyboardForm";
 import { PrivacyLink } from "./PrivacyLink";
 
@@ -12,8 +13,20 @@ interface Props {
   notice?: string | null;
 }
 
-export function SignIn({ store, api, onSignedIn, notice }: Props) {
+interface FormProps extends Props {
+  email: string;
+  onEmail: (email: string) => void;
+  onForgot: () => void;
+}
+
+export function SignIn(props: Props) {
+  const [forgot, setForgot] = useState(false);
   const [email, setEmail] = useState("");
+  if (forgot) return <ForgotPassword api={props.api} email={email.trim()} onBack={() => setForgot(false)} />;
+  return <SignInForm {...props} email={email} onEmail={setEmail} onForgot={() => setForgot(true)} />;
+}
+
+function SignInForm({ store, api, onSignedIn, notice, email, onEmail, onForgot }: FormProps) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +67,7 @@ export function SignIn({ store, api, onSignedIn, notice }: Props) {
             autoComplete="username"
             enterKeyHint="next"
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => onEmail(e.target.value)}
             required
           />
         </label>
@@ -69,6 +82,11 @@ export function SignIn({ store, api, onSignedIn, notice }: Props) {
             required
           />
         </label>
+        <p>
+          <button type="button" className="link" onClick={onForgot}>
+            Forgot password?
+          </button>
+        </p>
         {error && (
           <p className="error" role="alert">
             {error}

@@ -498,3 +498,28 @@ def test_joining_with_a_common_password_is_refused(db, admin):
 def test_the_first_admin_cannot_have_a_common_password(db):
     with pytest.raises(CommonPassword):
         accounts.create_admin(db, "Alex", "alex@example.org", "password123", now=T0)
+
+
+# --- a reset link asked for by email (FR-USR-45) ---------------------------------------------
+
+
+def test_asking_for_a_reset_link_keeps_the_lock(db, admin):
+    """NFR-SEC-39."""
+    fail(db, 5)
+    row = dict(db.execute("SELECT failures, locks FROM sign_in_locks").fetchone())
+
+    assert accounts.own_reset_link(db, "alex@example.org", now=T0)
+
+    assert accounts.list_users(db, now=T0)[0]["locked_until"] == T0 + 15 * MINUTE
+    assert dict(db.execute("SELECT failures, locks FROM sign_in_locks").fetchone()) == row
+
+
+def test_a_new_password_from_an_own_reset_link_ends_the_lock(db, admin):
+    """NFR-SEC-23."""
+    fail(db, 5)
+    token = accounts.own_reset_link(db, "alex@example.org", now=T0)
+    assert token
+
+    accounts.redeem(db, Redeem(token=token, password="a new password", device_id="p"), now=T0 + MINUTE)
+
+    assert attempt(db, "a new password", now=T0 + MINUTE)

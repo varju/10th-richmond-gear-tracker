@@ -14,6 +14,7 @@ import logging
 import math
 import secrets
 import sqlite3
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Annotated, Any, Literal
@@ -21,8 +22,8 @@ from typing import Annotated, Any, Literal
 import pydantic
 from pydantic import ConfigDict, EmailStr, StringConstraints, TypeAdapter
 
-from gear_tracker import derived, events, notify, passwords
-from gear_tracker.db import BUSY_TIMEOUT_MS
+from gear_tracker import derived, events, mail, notify, passwords
+from gear_tracker.db import BUSY_TIMEOUT_MS, connect
 from gear_tracker.errors import (
     ApiError,
     BadRequest,
@@ -98,6 +99,10 @@ class Invite(Strict):
 
 class ResetRequest(Strict):
     link: JoinLink | None = None
+
+
+class ForgotPassword(Strict):
+    email: Email
 
 
 class RoleChange(Strict):
@@ -788,6 +793,59 @@ def issue_reset_link(
         return _issue_link(conn, user_id, "reset", now, issued_by)
 
     return _immediate(conn, work)
+
+
+# --- a reset link by email ---------------------------------------------------------------
+
+
+def own_reset_link(conn: sqlite3.Connection, email: str, now: int | None = None) -> str | None:
+    """A reset link someone asked for by email (FR-USR-45), or None unless an active account with a password
+    has it (FR-USR-46). Leaves any lock alone (NFR-SEC-39): asking proves nothing."""
+    now = now_ms() if now is None else now
+
+    def work() -> str | None:
+        row = conn.execute("SELECT user_id, password_hash FROM accounts WHERE email = ?", (email.lower(),)).fetchone()
+        if row is None or row["password_hash"] is None or not get_user(conn, row["user_id"])["active"]:
+            return None
+        return _issue_link(conn, row["user_id"], "reset", now, None)
+
+    return _immediate(conn, work)
+
+
+def forgot_password(conn: sqlite3.Connection, email: str, now: int | None = None) -> None:
+    """Called alike for every email. The lookup, the link and the mail run on their own thread and
+    connection, so the reply takes the same time with or without an account (NFR-SEC-36)."""
+    now = now_ms() if now is None else now
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    threading.Thread(target=_mail_own_reset, args=(path, email.lower(), now), daemon=True).start()
+
+
+def _mail_own_reset(path: str, email: str, now: int) -> None:
+    try:
+        conn = connect(path)
+    except sqlite3.Error as exc:
+        logging.getLogger(__name__).warning("could not read %s to mail a reset link: %s", path, exc)
+        return
+    try:
+        settings = mail.get(conn)
+        group = derived.get_entity(conn, "setting", "group") or {}
+        code_url = group.get("code_url")
+        token = own_reset_link(conn, email, now) if settings is not None and code_url else None
+    except Exception:
+        # BEGIN IMMEDIATE can give up after the busy timeout. Logged here: an uncaught exception
+        # on a thread never reaches error.log. No retry.
+        logging.getLogger(__name__).exception("could not issue a reset link")
+        return
+    finally:
+        conn.close()
+    if token is None or settings is None:
+        return
+    link = f"{str(code_url).rstrip('/')}/join?token={token}"
+    subject, body = mail.link_message("reset", group.get("name") or "", link)
+    try:
+        mail.send_with(settings, email, subject, body)
+    except ApiError as exc:
+        logging.getLogger(__name__).warning("could not mail a reset link to %s: %s", email, exc.message)
 
 
 def create_join_link(conn: sqlite3.Connection, who: Principal, body: CreateJoinLink, now: int | None = None) -> dict:

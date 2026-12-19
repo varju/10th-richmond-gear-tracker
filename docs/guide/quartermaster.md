@@ -195,14 +195,15 @@ link** if they still need one.
 
 ### A forgotten password
 
-Open **Users**, pick the person, and tap **Reset link**. It is one use, mailed if mail is set up, otherwise copied and
-passed on.
+People can tap **Forgot password?** on the sign-in screen to get their own reset link, if mail is set up. Or open
+**Users**, pick the person, and tap **Reset link**. It is one use, mailed if mail is set up, otherwise copied and passed
+on.
 
 ### A locked account
 
 Five wrong passwords lock an email for 15 minutes, longer each time it happens again. Every Admin gets an email when it
 happens, at most one an hour. Open **Users**, pick the person, and tap **Unlock** to let them try again now. **Reset
-link** unlocks the account too.
+link** unlocks the account too. A link people ask for themselves does not; their new password does.
 
 ### A lost device
 

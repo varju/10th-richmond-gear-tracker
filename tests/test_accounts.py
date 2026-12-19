@@ -1136,3 +1136,61 @@ def test_revoking_an_unknown_join_link_is_not_found(db, admin):
 def test_an_expired_join_link_does_not_appear_in_the_list(db, admin):
     make_join_link(db, admin, expiry_days=1, now=T0)
     assert accounts.list_join_links(db, admin, now=T0 + DAY + 1) == []
+
+
+# --- a reset link by email (FR-USR-45) ------------------------------------------------------
+
+
+def _links(db) -> int:
+    return db.execute("SELECT count(*) FROM links").fetchone()[0]
+
+
+def test_own_reset_link_for_an_account_with_a_password(db, admin):
+    user_id, token = invite(db, admin)
+    join(db, token)
+
+    reset = accounts.own_reset_link(db, "bea@example.org", now=T0)
+
+    assert reset
+    session = join(db, reset, password="a new password", device="phone-c")
+    assert session.user["id"] == user_id
+
+
+def test_own_reset_link_matches_the_email_in_any_case(db, admin):
+    _, token = invite(db, admin)
+    join(db, token)
+
+    assert accounts.own_reset_link(db, "Bea@Example.ORG", now=T0)
+
+
+def test_no_own_reset_link_for_an_unknown_email(db, admin):
+    before = _links(db)
+
+    assert accounts.own_reset_link(db, "nobody@example.org", now=T0) is None
+    assert _links(db) == before
+
+
+def test_no_own_reset_link_for_a_deactivated_account(db, admin):
+    user_id, token = invite(db, admin)
+    join(db, token)
+    accounts.deactivate(db, admin, user_id, now=T0)
+    before = _links(db)
+
+    assert accounts.own_reset_link(db, "bea@example.org", now=T0) is None
+    assert _links(db) == before
+
+
+def test_no_own_reset_link_before_a_first_password(db, admin):
+    invite(db, admin)
+
+    assert accounts.own_reset_link(db, "bea@example.org", now=T0) is None
+    assert db.execute("SELECT kind FROM links WHERE kind != 'invite'").fetchall() == []
+
+
+def test_an_own_reset_link_has_no_issuer(db, admin):
+    _, token = invite(db, admin)
+    join(db, token)
+    accounts.own_reset_link(db, "bea@example.org", now=T0)
+
+    row = db.execute("SELECT issued_by FROM links WHERE kind = 'reset'").fetchone()
+    assert row["issued_by"] is None

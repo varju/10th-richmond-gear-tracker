@@ -83,6 +83,11 @@ SIGN_IN_PER_ADDRESS = (30, 15 * 60_000)
 """Wrong passwords and locked refusals from one address, across every account (NFR-SEC-18). The per-email
 lock is in accounts.py."""
 
+FORGOT_PER_ADDRESS = (5, HOUR_MS)
+FORGOT_PER_EMAIL = (3, DAY_MS)
+"""Asking for a reset link is unauthenticated and sends mail (FR-USR-45): per address, like a found report,
+and per email, so nobody's inbox can be filled (NFR-SEC-37, NFR-SEC-38)."""
+
 HEALTH_PATH = "/health"
 """Where the container's health check asks (Dockerfile). Kept out of the access log: a line a
 minute, forever, would bury everything worth reading."""
@@ -357,6 +362,10 @@ def create_app(
         "all": RateLimit(*JOIN_IN_ALL),
     }
     sign_in_limit = RateLimit(*SIGN_IN_PER_ADDRESS)
+    forgot_limits = {
+        "address": RateLimit(*FORGOT_PER_ADDRESS),
+        "email": RateLimit(*FORGOT_PER_EMAIL),
+    }
 
     def db() -> Iterator[sqlite3.Connection]:
         conn = connect(db_path)
@@ -569,6 +578,32 @@ def create_app(
     @app.post("/auth/redeem")
     def redeem(request: Request, conn: Db, body: accounts.Redeem) -> dict[str, Any]:
         return session_response(accounts.redeem(conn, body, client=client_of(request)))
+
+    @app.post("/auth/forgot-password")
+    def forgot_password(request: Request, conn: Db, body: accounts.ForgotPassword) -> dict[str, Any]:
+        """Mail a reset link to whoever has this email (FR-USR-45). The same reply for every email
+        (NFR-SEC-36): everything that depends on the account happens off this thread."""
+        group = derived.get_entity(conn, "setting", "group") or {}
+        if not mail.configured(conn) or not group.get("code_url"):
+            raise Conflict("This group cannot mail reset links. Ask an Admin for one.")
+        now = now_ms()
+        address = client_address(request)
+        email = body.email.lower()
+        by_address, by_email = forgot_limits["address"], forgot_limits["email"]
+        # Both checked before either records, so a refusal by one does not spend the other.
+        if not by_address.would_allow(address, now):
+            wait = accounts.wait_text(by_address.wait_ms(address, now))
+            raise TooMany(f"Too many reset requests from this network. Try again in {wait}.")
+        if not by_email.would_allow(email, now):
+            wait = accounts.wait_text(by_email.wait_ms(email, now))
+            raise TooMany(
+                f"Too many reset requests for this email. Try again in {wait}. "
+                "Check your mail for an earlier link, or ask an Admin."
+            )
+        by_address.record(address, now)
+        by_email.record(email, now)
+        accounts.forgot_password(conn, email, now)
+        return stamped({})
 
     @app.post("/join")
     def do_join(request: Request, conn: Db, body: accounts.Join) -> dict[str, Any]:
