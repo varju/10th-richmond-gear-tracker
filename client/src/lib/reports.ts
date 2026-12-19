@@ -12,7 +12,6 @@ import {
   isPool,
   type Item,
   items,
-  movable,
   poolCounts,
   poolLots,
   userName,
@@ -50,10 +49,6 @@ export interface OutReport {
   total: number;
   overdue: number;
 }
-
-/** How much gear is out: units and single items, never a generic. Missing gear is not out (FR-INV-19). */
-export const outCount = (state: State): number =>
-  movable(state).filter((it) => it.status === "out" && !it.missing).length;
 
 /** How many things of What is out are under this person: the same rules as whatIsOut, without building it. */
 export const heldBy = (state: State, holderId: string): number =>

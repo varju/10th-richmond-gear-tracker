@@ -105,8 +105,7 @@ test("an open ticket badges the row and counts on the home screen (FR-REP-05)", 
 
   await user.click(screen.getByRole("button", { name: "Back" }));
   await user.click(screen.getByRole("button", { name: "Menu" }));
-  await user.click(screen.getByRole("link", { name: "Reports" }));
-  await user.click(screen.getByRole("link", { name: "Needs repair · 1" }));
+  await user.click(screen.getByRole("link", { name: "Needs repair" }));
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Needs repair");
   // The ticket is in the open list and again in the history below it.
   expect(screen.getAllByRole("link", { name: /Tent 1/ })[0]).toHaveTextContent("Open · zipper broken");
@@ -743,7 +742,8 @@ test("the menu reaches every section, users included", async () => {
   expect(sections.map((b) => b.textContent)).toEqual([
     "All items",
     "Events",
-    "Reports",
+    "What is out",
+    "Needs repair",
     "Stock check",
     "Users",
     "Settings",
@@ -766,8 +766,8 @@ test("the menu opens from any screen, and a link from it lands with the menu clo
   mount();
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "Menu" }));
-  await user.click(screen.getByRole("link", { name: "Reports" }));
-  expect(location.pathname).toBe("/reports");
+  await user.click(screen.getByRole("link", { name: "What is out" }));
+  expect(location.pathname).toBe("/out");
   expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
 });
 
@@ -794,10 +794,10 @@ test.each([
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Tarp");
   await user.click(screen.getByRole("button", { name: "Menu" }));
-  await user.click(screen.getByRole("link", { name: "Reports" }));
+  await user.click(screen.getByRole("link", { name: "What is out" }));
   expect(location.pathname).toBe("/items/new");
   await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: answer }));
-  await waitFor(() => expect(location.pathname).toBe("/reports"));
+  await waitFor(() => expect(location.pathname).toBe("/out"));
   expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
   expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   expect(unsaved.any).toBe(false);
@@ -816,7 +816,7 @@ test("Keep editing over the menu leaves the menu open and the draft whole", asyn
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("Name"), "Tarp");
   await user.click(screen.getByRole("button", { name: "Menu" }));
-  await user.click(screen.getByRole("link", { name: "Reports" }));
+  await user.click(screen.getByRole("link", { name: "What is out" }));
   await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Keep editing" }));
   expect(screen.getByRole("navigation", { name: "Menu" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "Close menu" }));
@@ -1052,7 +1052,7 @@ test("the search box sits in main, and the menu takes over the screen while open
   await user.click(screen.getByRole("button", { name: "Menu" }));
   const menu = within(screen.getByRole("navigation", { name: "Menu" }));
   expect(menu.getByRole("link", { name: "All items" })).toBeInTheDocument();
-  expect(menu.getByRole("link", { name: "Reports" })).toBeInTheDocument();
+  expect(menu.getByRole("link", { name: "What is out" })).toBeInTheDocument();
   expect(menu.getByRole("link", { name: "Settings" })).toBeInTheDocument();
   expect(menu.getByRole("link", { name: "Help" })).toBeInTheDocument();
   expect(menu.getByRole("button", { name: "Sign out" })).toBeInTheDocument();

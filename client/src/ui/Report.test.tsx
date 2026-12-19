@@ -10,7 +10,6 @@ import { type Shell, ShellContext } from "../shell";
 import { openStore } from "./codeTestKit";
 import { alice, carol, seedUsers } from "./moveTestKit";
 import { Report } from "./Report";
-import { Reports } from "./Reports";
 
 // What is out, and who has it (FR-RPT-01), with gear out too long flagged (FR-OUT-14, FR-RPT-05).
 const T0 = 1_756_684_800_000;
@@ -214,19 +213,6 @@ test("switching back to event returns to the default, with its headings (FR-RPT-
   await user.selectOptions(screen.getByLabelText("Sort by"), "Event");
   expect(location.pathname + location.search).toBe("/out");
   expect(rows("Spring camp").map((b) => b.textContent)).toEqual(["Tent 1Alice · out 3 days"]);
-});
-
-test("the reports page links to what is out, and counts it", async () => {
-  navigate("/reports");
-  const first = mount(<Reports store={store} />);
-  expect(screen.getByRole("link", { name: "What is out" })).toBeInTheDocument();
-  first.unmount();
-
-  await mv.checkOut(store, tent);
-  await mv.checkOut(store, axe);
-  mount(<Reports store={store} />);
-  await user.click(screen.getByRole("link", { name: "What is out · 2" }));
-  expect(location.pathname).toBe("/out");
 });
 
 test("a direction the desk's table put in the URL is honoured, not ignored (FR-RPT-12)", async () => {

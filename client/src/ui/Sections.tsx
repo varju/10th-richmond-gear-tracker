@@ -2,9 +2,6 @@ import { openConflicts } from "../lib/conflicts";
 import { foundReports } from "../lib/found";
 import { items } from "../lib/inventory";
 import type { State } from "../lib/replay";
-import { openTickets } from "../lib/repairs";
-import { outCount } from "../lib/reports";
-import { upcoming } from "../lib/reservations";
 import { navigate, useRoute } from "../lib/router";
 import type { Store } from "../lib/store";
 import { guard } from "../lib/unsaved";
@@ -20,7 +17,7 @@ interface Props {
   onClose?: () => void;
 }
 
-export interface Link {
+interface Link {
   label: string;
   path: string;
 }
@@ -50,18 +47,6 @@ function alertLinks(state: State): Link[] {
   ];
 }
 
-/** The read-mostly lists on the Reports page: what is out, what needs fixing, what is coming up. */
-export function reportLinks(state: State, today: string): Link[] {
-  const out = outCount(state);
-  const broken = openTickets(state).length;
-  const booked = upcoming(state, today).length;
-  return [
-    { label: `What is out${out > 0 ? ` · ${out}` : ""}`, path: "/out" },
-    { label: `Needs repair${broken > 0 ? ` · ${broken}` : ""}`, path: "/repairs" },
-    { label: `Events · ${booked} upcoming`, path: "/events" },
-  ];
-}
-
 /** Things wrong, and only when something is wrong. The phone's home puts them above the day's work. */
 export function Alerts({ store }: { store: Store }) {
   useStore(store);
@@ -69,12 +54,13 @@ export function Alerts({ store }: { store: Store }) {
 }
 
 /** Everywhere the app goes, no counts: shared by the phone's menu and the desk's sidebar. */
-function menuLinks(state: State, admin: boolean, empty: boolean, stockCheck: boolean, home: boolean): Link[] {
+function menuLinks(admin: boolean, empty: boolean, stockCheck: boolean, home: boolean): Link[] {
   return [
     ...(home ? [{ label: "Home", path: "/" }] : []),
     { label: "All items", path: "/items" },
     { label: "Events", path: "/events" },
-    { label: "Reports", path: "/reports" },
+    { label: "What is out", path: "/out" },
+    { label: "Needs repair", path: "/repairs" },
     ...(empty ? [] : [{ label: stockCheck ? "Stock check · in progress" : "Stock check", path: "/stock-check" }]),
     ...(admin ? [{ label: "Users", path: "/settings/users" }] : []),
     { label: "Settings", path: "/settings" },
@@ -96,7 +82,7 @@ export function Sections({ store, layout, onClose }: Props) {
   const sidebar = layout === "sidebar";
   const pending = store.pending.length;
   // The phone header has a house; the sidebar has no header to put one in.
-  const links = menuLinks(state, admin, empty, Boolean(store.meta.stock_check), sidebar);
+  const links = menuLinks(admin, empty, Boolean(store.meta.stock_check), sidebar);
 
   const signOutRow = (
     <>

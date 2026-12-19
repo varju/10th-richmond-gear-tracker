@@ -4,10 +4,10 @@
 
 ### What is out
 
-Open **Reports** > **What is out**. It groups every item that is out by event, the event that ends latest first and gear
-out under no event last, and names who has it and how many days it has been gone. Pick **Person** under **Sort by** to
-group it by who has it instead. On a computer, the home screen shows the same list. To see only one event's gear, open
-the report and pick it under **Event**. Print the page and pin it to the locker door.
+Open the menu and tap **What is out**. It groups every item that is out by event, the event that ends latest first and
+gear out under no event last, and names who has it and how many days it has been gone. Pick **Person** under **Sort by**
+to group it by who has it instead. On a computer, the home screen shows the same list. To see only one event's gear,
+open the report and pick it under **Event**. Print the page and pin it to the locker door.
 
 ### Gear that is gone too long
 
@@ -33,7 +33,7 @@ clears itself at the next scan or check-in. Missing is for gear that is only los
 
 ### Work a repair ticket
 
-Open **Reports** > **Needs repair** for every open ticket. Open one to read the problem, add a comment, or move it to
+Open the menu and tap **Needs repair** for every open ticket. Open one to read the problem, add a comment, or move it to
 **In progress**, **Resolved** or **Won't fix**. Cost, time and parts go in a comment; the **From** and **To** dates
 below the list show what was raised or changed in a period.
 
