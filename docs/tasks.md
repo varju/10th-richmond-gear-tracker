@@ -121,6 +121,17 @@ yard when the trailer is out.
 
 **Deferred because:** wait until the group has used pools for PFD bags.
 
+### GitHub releases for App Store releases
+
+Chore. The repo's Releases page on GitHub is empty. Publish a release for each App Store release when its `ios-*` tag is
+pushed, with that release's `docs/pending-ios.md` list as the notes. No files attached.
+
+**Considered:**
+
+- A step in the iOS release process: save the pending list as notes before it is emptied, then
+  `gh release create <tag> --notes-file`.
+- Backfill the tags already on origin, from `docs/pending-ios.md` as it stood before each release emptied it.
+
 ### Drop the workbox-build glob override
 
 Chore. `client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build
