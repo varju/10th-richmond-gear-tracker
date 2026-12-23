@@ -155,6 +155,13 @@ that never settles (`seen()` in plain mode, or `bindCode`).
 **Considered:** re-trigger focus when nothing is read for a few seconds. Four review rounds on the local `scanner`
 branch kept finding timing faults, so it was left out.
 
+### Limit reset-link requests in total
+
+Bug. `/auth/forgot-password` limits requests per address and per email, but not overall as `/join` and found reports do.
+Someone rotating addresses and emails could start a thread and a database write per request.
+
+**Considered:** a total of 30 an hour, like the other two. Someone who spends it blocks reset links for everyone.
+
 ## Won't
 
 ### An off-site sync can still empty the daily folder
