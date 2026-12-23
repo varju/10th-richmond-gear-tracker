@@ -24,7 +24,7 @@ migrate:
 	uv run gear-migrate --db $(DB)
 
 audit:
-	uv run pip-audit
+	uv run pip-audit --ignore-vuln CVE-2026-137940
 	cd client && npm audit --omit=dev
 
 client-install:

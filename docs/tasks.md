@@ -32,6 +32,11 @@ time, keep the failing test's name and message.
 Chore. Not before 2026-12-30, when 9.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Covers `@capacitor/cli`,
 `core` and `ios`. Changes the iPhone app, so it needs an App Store release.
 
+### Upgrade Pillow past CVE-2026-137940
+
+Chore. No release has the fix yet; 13.0.0 and earlier are affected. When one does, upgrade and drop `--ignore-vuln` from
+`make audit`. The bug is in `ImageMath`, which nothing here uses.
+
 ## Could
 
 ### Tidy the desk inventory's filter bar
