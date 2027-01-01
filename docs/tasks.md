@@ -137,10 +137,6 @@ pushed, with that release's `docs/pending-ios.md` list as the notes. No files at
 Chore. `client/package.json` forces a patched glob. Remove it once workbox-build and rimraf both depend on glob 15.0.14
 or later.
 
-### Upgrade @testing-library/jest-dom to 8
-
-Chore. Not before 2026-12-18, when 8.0.0 is 30 days old (`.github/dependabot.yml` cooldown). Dev only.
-
 ### Scanner may still stop reading
 
 Bug. Re-aiming after an interruption shipped as a guess. If it happens again, long-press the viewfinder and screenshot
