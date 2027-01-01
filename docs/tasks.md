@@ -132,10 +132,10 @@ pushed, with that release's `docs/pending-ios.md` list as the notes. No files at
   `gh release create <tag> --notes-file`.
 - Backfill the tags already on origin, from `docs/pending-ios.md` as it stood before each release emptied it.
 
-### Drop the workbox-build glob override
+### Drop the glob override
 
-Chore. `client/package.json` forces glob 14 on workbox-build to patch a minimatch ReDoS. Remove it once workbox-build
-depends on glob 14 or later.
+Chore. `client/package.json` forces a patched glob. Remove it once workbox-build and rimraf both depend on glob 15.0.14
+or later.
 
 ### Upgrade @testing-library/jest-dom to 8
 
