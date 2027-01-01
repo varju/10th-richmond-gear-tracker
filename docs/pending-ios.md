@@ -14,3 +14,5 @@ What the app does differently.
 - The sign-in screen has **Forgot password?**, which emails a reset link when the group has mail set up.
 
 ## Chores
+
+- Capacitor 9, and updates to `marked` and `zxing-wasm`.
