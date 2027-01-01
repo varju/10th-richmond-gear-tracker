@@ -1,6 +1,6 @@
-# Minor and patch bumps group into one PR; a major arrives on its own, so a
-# break can be traced to one package. Cooldown skips a release until it has
-# survived a week in the wild; security updates ignore it and come at once.
+# One PR per ecosystem, majors included. Cooldown skips a release until it has
+# survived a week in the wild, a month for a major; security updates ignore it
+# and come at once.
 version: 2
 updates:
   - package-ecosystem: "uv"
@@ -14,7 +14,6 @@ updates:
     groups:
       python:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
       # Security fixes land together, or the audit stays red until the last merges.
       python-security:
         applies-to: security-updates
@@ -31,12 +30,10 @@ updates:
     groups:
       client:
         patterns: ["*"]
-        update-types: ["minor", "patch"]
       client-security:
         applies-to: security-updates
         patterns: ["*"]
 
-  # Actions move by major tag, so no minor/patch split; every bump groups.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
