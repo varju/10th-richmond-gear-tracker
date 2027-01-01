@@ -19,9 +19,9 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@capacitor/cli": "9.0.0",
-    "@capacitor/core": "9.0.0",
-    "@capacitor/ios": "9.0.0",
+    "@capacitor/cli": "9.2.1",
+    "@capacitor/core": "9.2.1",
+    "@capacitor/ios": "9.2.1",
     "@playwright/test": "^1.66.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
